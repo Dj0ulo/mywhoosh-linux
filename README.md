@@ -65,6 +65,10 @@ updates are downloaded automatically when you start it.
 Pair your trainer and sensors from MyWhoosh's device screen just like on
 Windows.
 
+**ANT+ USB sticks** (Garmin, Dynastream) work too. They need one udev rule
+first, so your user can open the stick; see
+[`TROUBLESHOOTING.md`](TROUBLESHOOTING.md#ant-usb-stick).
+
 You can also bridge your sensors with the **MyWhoosh Link** companion app:
 
 - **Android:** [MyWhoosh Link on Google Play](https://play.google.com/store/apps/details?id=com.whoosh.companion)
