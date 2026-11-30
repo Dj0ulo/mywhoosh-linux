@@ -536,13 +536,17 @@ class Bluez:
 
     def read(self, addr, char_uuid):
         try:
-            value = self.char_at(self.char_path(addr, char_uuid, "read")).ReadValue({})
+            # Typed: after a reconnect the proxy can lack introspection data,
+            # and dbus-python cannot guess a signature for an empty dict.
+            value = self.char_at(self.char_path(addr, char_uuid, "read")).ReadValue(
+                dbus.Dictionary({}, signature="sv"))
         except dbus.DBusException as e:
             raise BleError("ReadValue failed: %s" % e.get_dbus_message())
         return bytes(bytearray(value))
 
     def write(self, addr, char_uuid, value, with_response):
-        options = {"type": "request" if with_response else "command"}
+        options = dbus.Dictionary({"type": "request" if with_response else "command"},
+                                  signature="sv")
         try:
             self.char_at(self.char_path(addr, char_uuid, "write")).WriteValue(
                 dbus.Array(value, signature="y"), options)

@@ -1,5 +1,8 @@
 """One GATT instance per duplicated UUID, the same one for every op."""
 import unittest
+from unittest.mock import Mock
+
+import dbus
 
 from fakebluez import BODY_LOCATION, HR_MEASUREMENT, HR_SERVICE, FakeBluez, dbus_error, helper
 
@@ -119,6 +122,33 @@ class ServerTests(unittest.TestCase):
         self.notify(True)
         self.s.worker_dispatch("disconnect", {"addr": ADDR})
         self.assertFalse(self.s.sub_path)
+
+
+class OptionTypeTests(unittest.TestCase):
+    """Options go out typed: without introspection, dbus-python cannot guess
+    an empty dict at all and guesses a{ss} for a string one."""
+
+    def setUp(self):
+        self.fake = FakeBluez()
+        self.dev, self.locked_hr, self.open_hr = self.fake.watch(ADDR)
+        self.bz = self.fake.handle()
+        self.ch = Mock()
+        self.ch.ReadValue.return_value = []
+        self.bz.char_at = Mock(return_value=self.ch)
+
+    def assert_sv(self, options):
+        self.assertIsInstance(options, dbus.Dictionary)
+        self.assertEqual(options.signature, "sv")
+
+    def test_read_options(self):
+        self.bz.read(ADDR, HR_MEASUREMENT)
+        self.assert_sv(self.ch.ReadValue.call_args[0][0])
+
+    def test_write_options(self):
+        self.fake.props(self.locked_hr, helper.CHAR_IFACE)["Flags"] = ["write"]
+        self.bz.write(ADDR, HR_MEASUREMENT, b"\x00", True)
+        self.assert_sv(self.ch.WriteValue.call_args[0][1])
+
 
 
 if __name__ == "__main__":
