@@ -186,8 +186,18 @@ class Bluez:
     def __init__(self, bus, adapter):
         self.bus = bus
         self.adapter_path = "/org/bluez/%s" % adapter
-        self.om = dbus.Interface(bus.get_object(BLUEZ, "/"), OM_IFACE)
+        self.om = dbus.Interface(self.proxy("/"), OM_IFACE)
         self.nus_hidden = set()
+
+    def proxy(self, path):
+        """A BlueZ object, addressed to whoever owns org.bluez at call time.
+
+        dbus-python's default binds a proxy to the owner's unique name when
+        it is built, so a bluetoothd that restarts (a crash, `systemctl
+        restart bluetooth`) leaves the proxy calling a process that is gone.
+        Following the name sends each call to the well-known name instead.
+        """
+        return self.bus.get_object(BLUEZ, path, follow_name_owner_changes=True)
 
     # --------------------------------------------------------------- lookup
 
@@ -247,7 +257,7 @@ class Bluez:
                            "that name, otherwise relaunch the game" % self.adapter_path.rsplit("/", 1)[-1])
         if not props.get("Powered", False):
             raise BleError("Bluetooth adapter is powered off")
-        return dbus.Interface(self.bus.get_object(BLUEZ, self.adapter_path), ADAPTER_IFACE)
+        return dbus.Interface(self.proxy(self.adapter_path), ADAPTER_IFACE)
 
     def radios(self):
         """Every adapter BlueZ has, and whether it is powered.
@@ -293,6 +303,15 @@ class Bluez:
         except dbus.DBusException as e:
             if e.get_dbus_name() != "org.bluez.Error.InProgress":
                 raise
+            # InProgress normally means another client is scanning already,
+            # which serves us just as well.  But an adapter left behind by a
+            # bluetoothd crash answers InProgress with nothing running, and
+            # taking that for success leaves the game scanning into silence.
+            props = dbus.Interface(self.proxy(self.adapter_path), PROPS_IFACE)
+            if not props.Get(ADAPTER_IFACE, "Discovering"):
+                raise BleError("Bluetooth adapter is stuck: it says a scan is in progress but none is "
+                               "running; power Bluetooth off and on to clear it "
+                               "(bluetoothctl power off && bluetoothctl power on)")
 
     def stop_scan(self):
         try:
@@ -355,11 +374,11 @@ class Bluez:
                 raise BleError("%s is not on the air (asleep, or out of range)" % addr)
             path = self.device_path(addr)
 
-        props = dbus.Interface(self.bus.get_object(BLUEZ, path), PROPS_IFACE)
+        props = dbus.Interface(self.proxy(path), PROPS_IFACE)
         if not props.Get(DEVICE_IFACE, "Connected"):
             if not self.on_air(addr) and not self.wait_for_advert(addr, ADVERT_TIMEOUT, host):
                 raise BleError("%s is not on the air (asleep, or out of range)" % addr)
-            dev = dbus.Interface(self.bus.get_object(BLUEZ, path), DEVICE_IFACE)
+            dev = dbus.Interface(self.proxy(path), DEVICE_IFACE)
             log("connecting to %s", addr)
             try:
                 dev.Connect()
@@ -412,7 +431,7 @@ class Bluez:
         if path not in objs:
             return
         try:
-            dbus.Interface(self.bus.get_object(BLUEZ, path), DEVICE_IFACE).Disconnect()
+            dbus.Interface(self.proxy(path), DEVICE_IFACE).Disconnect()
             log("%s disconnected", addr)
         except dbus.DBusException as e:
             trace("Disconnect(%s): %s", addr, e.get_dbus_name())
@@ -547,7 +566,7 @@ class Bluez:
         return self.char_candidates(addr, char_uuid, want)[0]
 
     def char_at(self, path):
-        return dbus.Interface(self.bus.get_object(BLUEZ, path), CHAR_IFACE)
+        return dbus.Interface(self.proxy(path), CHAR_IFACE)
 
     def read(self, addr, char_uuid):
         try:
@@ -647,9 +666,12 @@ class Quiescence:
             self.failures[addr] = (time.monotonic() + rest, misses)
         trace("%s: %d failed connect(s); next attempt rests %ds", addr, misses, int(rest))
 
-    def clear(self, addr):
+    def clear(self, addr=None):
         with self.lock:
-            self.failures.pop(addr, None)
+            if addr is None:
+                self.failures.clear()
+            else:
+                self.failures.pop(addr, None)
 
 
 class Zeroconf:
@@ -826,6 +848,7 @@ class Server:
         # adapter object appears, disappears or changes underneath us.
         self.radios_cache = []
         self.radios_lock = threading.Lock()
+        self.bluez_up = True
 
         # All socket writes happen on the main loop, out of this queue.  The
         # worker hands every reply here, and so do the signal handlers, so a
@@ -1092,7 +1115,7 @@ class Server:
 
         if op == "radios":
             radios = self.cached_radios()
-            if not radios:
+            if not radios and self.bluez_up:
                 # A cache that was never filled (the first poll right after
                 # launch, say): pay the one D-Bus call now, on the loop,
                 # rather than leaving every poll unanswered.
@@ -1557,22 +1580,57 @@ class Server:
         if self.scanning:
             self.advert(d)
 
+    def forget_session(self, paths=False):
+        """Drop what referred to an adapter, or a bluetoothd, that is gone.
+
+        The scan flag is the Server's, shared with the worker: left set,
+        start_scan() would no-op once the adapter returns and the game's scan
+        would never start again.  Connected devices are reported lost, so
+        the game reconnects and subscribes again rather than waiting on
+        values that will never come.  `paths` also forgets the path ->
+        address cache, which a new bluetoothd rebuilds from scratch.
+        """
+        with self.scan_lock:
+            self.scanning = False
+        with self.meta_lock:
+            self.subscribed.clear()
+            self.sub_path.clear()
+            self.char_addr.clear()
+            self.silent.clear()
+            if paths:
+                self.path_addr.clear()
+            lost = [addr for addr, connected in self.connected.items() if connected]
+            self.connected.clear()
+        self.quiescence.clear()
+        for addr in lost:
+            self.post({"ev": "connection", "addr": addr, "connected": False})
+
+    def on_bluez_owner_changed(self, name, old, new):
+        """bluetoothd went away, or came back.  Main loop.
+
+        Every call follows org.bluez to its new owner, but the state the old
+        one held -- discovery, notify sessions, links -- died with it.  While
+        it is gone the game is told Bluetooth is off; when it is back, the
+        radios and device paths are read again so the next scan just works.
+        """
+        if name != BLUEZ:
+            return
+        if old:
+            self.bluez_up = False
+            self.forget_session(paths=True)
+            with self.radios_lock:
+                self.radios_cache = [dict(r, powered=False) for r in self.radios_cache]
+            log("bluetoothd went away; Bluetooth reads as off until it is back")
+        if new:
+            self.bluez_up = True
+            self.quiescence.clear()
+            log("bluetoothd is back; reading its adapters again")
+            self.refresh_radios()
+            self.remember_paths()
+
     def on_interfaces_removed(self, path, ifaces):
         if str(path) == self.main_bluez.adapter_path and ADAPTER_IFACE in ifaces:
-            # The scan flag is the Server's, shared with the worker: left set,
-            # start_scan() would no-op once the adapter returns and the game's
-            # scan would never start again.
-            with self.scan_lock:
-                self.scanning = False
-            with self.meta_lock:
-                self.subscribed.clear()
-                self.sub_path.clear()
-                self.char_addr.clear()
-                self.silent.clear()
-                lost = [addr for addr, connected in self.connected.items() if connected]
-                self.connected.clear()
-            for addr in lost:
-                self.post({"ev": "connection", "addr": addr, "connected": False})
+            self.forget_session()
             self.refresh_radios()
             log("Bluetooth adapter %s disappeared; it is used again if it returns under that name, "
                 "otherwise relaunch the game", self.main_bluez.adapter_path.rsplit("/", 1)[-1])
@@ -1668,6 +1726,12 @@ def main():
     bus.add_signal_receiver(server.on_interfaces_removed,
                             dbus_interface=OM_IFACE,
                             signal_name="InterfacesRemoved")
+    # Not bound to a sender: the signals keep arriving from a restarted
+    # bluetoothd, and this one says when that happens.
+    bus.add_signal_receiver(server.on_bluez_owner_changed,
+                            dbus_interface="org.freedesktop.DBus",
+                            signal_name="NameOwnerChanged",
+                            arg0=BLUEZ)
     server.zeroconf = Zeroconf(bus, server.post)
     server.refresh_radios()
     server.remember_paths()

@@ -29,6 +29,8 @@ class FakeBluez:
         self.tree = {ADAPTER: {helper.ADAPTER_IFACE: {"Powered": True}}}
         self.calls = []
         self.fail = {}                      # (path, method) -> DBusException
+        self.owner = ":1.1"                 # unique name of the running bluetoothd
+        self.stuck = False                  # StartDiscovery: InProgress, nothing running
 
     # ---------------------------------------------------------------- tree
 
@@ -54,16 +56,32 @@ class FakeBluez:
 
     # ----------------------------------------------------------------- bus
 
-    def get_object(self, _name, path):
+    def restart(self):
+        """bluetoothd dies and a new one takes org.bluez: (old, new) owner."""
+        old = self.owner
+        self.owner = ":1.%d" % (int(old.rsplit(".", 1)[-1]) + 1)
+        return old, self.owner
+
+    def get_object(self, _name, path, follow_name_owner_changes=False, **_kwargs):
+        """Like dbus-python: unless following, bound to today's owner."""
         fake = self
+        bound = None if follow_name_owner_changes else self.owner
 
         class Proxy:
             def get_dbus_method(self, member, iface=None):
                 def call(*args, **kwargs):
                     fake.calls.append((path, member))
+                    if fake.owner is None or (bound is not None and bound != fake.owner):
+                        raise dbus_error("org.freedesktop.DBus.Error.ServiceUnknown")
                     err = fake.fail.get((path, member))
                     if err is not None:
                         raise err
+                    if member == "GetManagedObjects":
+                        return fake.tree
+                    if member == "StartDiscovery":
+                        if fake.stuck:
+                            raise dbus_error("org.bluez.Error.InProgress")
+                        fake.tree[path][helper.ADAPTER_IFACE]["Discovering"] = True
                     if member == "Get":
                         return fake.tree.get(path, {}).get(args[0], {}).get(args[1], False)
                     if member == "ReadValue":
