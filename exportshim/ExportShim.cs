@@ -172,9 +172,11 @@ namespace MyWhoosh
         // (WahooProgram.GetBonjourService: is the Bonjour service installed).
         // The second is what the controller button checks; on false it
         // offers to install Bonjour ("Dircon Service Unavailable") instead of
-        // scanning.  Once the two OBC slots are ours, discovery does work, so
-        // both answer true.  Only the answers change: the field, and every
-        // Wahoo path that reads it inside the assembly, are left as they are.
+        // scanning.  Once the two OBC slots are ours, discovery does work --
+        // controllers through OpenBike, Wahoo Direct Connect trainers through
+        // ../bleshim/src/Dircon.cs, which needs no export -- so both answer
+        // true.  Only the answers change: the field, and every Wahoo path
+        // that reads it inside the assembly, are left as they are.
         //
         // OpenBike lives in the Windows assembly, which is the one that
         // started us (../bleshim/src/Loader.cs) and so is always loaded here;
