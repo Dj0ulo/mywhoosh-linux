@@ -34,8 +34,9 @@ Rather than patching the game, this repository supplies the missing piece:
 | [`patch/`](patch/README.md) | Older launch-only binary patch approach, kept for reference and no longer installed |
 | `dist.sh` | Builds and packs the release archive (`mywhoosh-bleshim-<tag>.tar.gz`) and publishes GitHub releases |
 
-Each directory has a `README.md` for orientation. `bleshim/` and `exportshim/`
-also have their own `ENGINEERING.md` with deep technical detail.
+Each directory has a `README.md` for orientation. `bleshim/`, `exportshim/`,
+and `container/` also have their own `ENGINEERING.md` with deep technical
+detail.
 
 ## Rules that apply everywhere
 
@@ -67,5 +68,6 @@ also have their own `ENGINEERING.md` with deep technical detail.
   then [`bleshim/ENGINEERING.md`](bleshim/ENGINEERING.md)
 - Entry point marshalling shim: [`exportshim/README.md`](exportshim/README.md),
   then [`exportshim/ENGINEERING.md`](exportshim/ENGINEERING.md)
-- Container runtime & launcher details: [`container/README.md`](container/README.md)
+- Container runtime & launcher details: [`container/README.md`](container/README.md),
+  then [`container/ENGINEERING.md`](container/ENGINEERING.md)
 - Lutris installers, Flatpak handling & updater: [`lutris/README.md`](lutris/README.md)

@@ -34,7 +34,9 @@ mywhoosh --hd
 ```
 
 The first launch downloads the game automatically, and each launch checks for
-game updates (the patch itself is not updated automatically yet).
+game updates (the patch itself is not updated automatically yet). See
+[`container/README.md`](container/README.md) for what is included and how to
+tweak the install or launch options.
 
 ### Option 2: Lutris
 
@@ -79,3 +81,13 @@ setups are expected to work? See [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
 
 - Want to report an issue or contribute? Read [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Looking for how it works under the hood? Read [`ENGINEERING.md`](ENGINEERING.md).
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=dj0ulo%2Fmywhoosh-linux&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/image?repos=dj0ulo/mywhoosh-linux&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/image?repos=dj0ulo/mywhoosh-linux&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/image?repos=dj0ulo/mywhoosh-linux&type=date&legend=top-left" />
+ </picture>
+</a>
