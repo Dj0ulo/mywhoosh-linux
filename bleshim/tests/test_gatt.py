@@ -1,6 +1,6 @@
 """One GATT instance per duplicated UUID, the same one for every op."""
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import dbus
 
@@ -124,6 +124,53 @@ class ServerTests(unittest.TestCase):
         self.assertFalse(self.s.sub_path)
 
 
+FTMS = helper.FTMS_SERVICE
+FTMS_CONTROL = "00002ad9-0000-1000-8000-00805f9b34fb"
+NUS = helper.NUS_SERVICE
+NUS_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
+
+
+class NordicUartTests(unittest.TestCase):
+    """NUS after FTMS took the game's control point (issue #25)."""
+
+    def trainer(self, ftms=True, nus=True, nus_uuid=NUS, nus_first=False):
+        fake = FakeBluez()
+        dev = fake.device(ADDR, Connected=True, ServicesResolved=True)
+        ftms_at, nus_at = (0x20, 0x10) if nus_first else (0x10, 0x20)
+        if ftms:
+            fake.char(fake.service(dev, ftms_at, FTMS), ftms_at + 1, FTMS_CONTROL, ["write", "indicate"])
+        if nus:
+            fake.char(fake.service(dev, nus_at, nus_uuid), nus_at + 1, NUS_RX, ["write", "write-without-response"])
+        return fake
+
+    def test_hidden_beside_ftms(self):
+        bz = self.trainer().handle()
+        self.assertEqual(bz.services(ADDR), [{"uuid": FTMS}])
+
+    def test_hidden_when_listed_first(self):
+        bz = self.trainer(nus_first=True).handle()
+        self.assertEqual(bz.services(ADDR), [{"uuid": FTMS}])
+
+    def test_matched_whatever_the_case(self):
+        bz = self.trainer(nus_uuid=NUS.upper()).handle()
+        self.assertEqual(bz.services(ADDR), [{"uuid": FTMS}])
+
+    def test_shown_without_ftms(self):
+        bz = self.trainer(ftms=False).handle()
+        self.assertEqual(bz.services(ADDR), [{"uuid": NUS}])
+
+    def test_ftms_alone_is_unchanged(self):
+        bz = self.trainer(nus=False).handle()
+        self.assertEqual(bz.services(ADDR), [{"uuid": FTMS}])
+
+    def test_said_once_per_device(self):
+        bz = self.trainer().handle()
+        with patch.object(helper, "log") as log:
+            bz.services(ADDR)
+            bz.services(ADDR)
+        self.assertEqual(log.call_count, 1)
+
+
 class OptionTypeTests(unittest.TestCase):
     """Options go out typed: without introspection, dbus-python cannot guess
     an empty dict at all and guesses a{ss} for a string one."""
@@ -148,7 +195,6 @@ class OptionTypeTests(unittest.TestCase):
         self.fake.props(self.locked_hr, helper.CHAR_IFACE)["Flags"] = ["write"]
         self.bz.write(ADDR, HR_MEASUREMENT, b"\x00", True)
         self.assert_sv(self.ch.WriteValue.call_args[0][1])
-
 
 
 if __name__ == "__main__":
