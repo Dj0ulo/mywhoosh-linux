@@ -104,6 +104,7 @@ cp -f "$downloader" "$stage/ms_store_download.py"
     echo "commit  $commit"
     echo "mcs     $(mcs --version | head -1)"
     echo "cc      $(cat storeshim/build/toolchain)  (MyWhooshStore.dll, from storeshim/storecontext.c)"
+    echo "cc      $(cat antbridge/build/toolchain)  (libusb0.dll, from antbridge/libusb0.c)"
     echo
     (cd "$stage" && sha256sum -- *)
 } > "build/$name.MANIFEST"

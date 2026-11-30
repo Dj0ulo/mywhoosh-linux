@@ -35,15 +35,35 @@ protocol but has not been tried.
 ./build.sh
 ```
 
-Needs `clang` and `lld` (`lld-link`, `llvm-dlltool`). There is no MinGW and no
-C runtime involved: the DLL imports only `kernel32`, and `build.sh` generates
-that import library from the declarations in `libusb0.c`.
+Needs either `clang` and `lld` (`lld-link`, `llvm-dlltool`), or MinGW-w64
+(`x86_64-w64-mingw32-gcc`), whichever is installed. Neither needs a Windows
+SDK or a C runtime: the DLL imports only `kernel32`. `dist.sh` records which
+toolchain built it in the release `MANIFEST`, next to the DLL's hash and the
+commit it came from.
+
+## Testing
+
+```sh
+./test.sh
+```
+
+Runs `anttest.exe` against the DLL under Wine, with a `socat` pty pair standing
+in for the stick, in a throwaway prefix. It calls the library the way
+`ANT_DLL` does: a pending read that survives its timeout, writes, a close with
+a read still in flight and contexts freed after it, and every entry point with
+the NULL arguments that must not crash the game.
 
 ## Installing
 
 `dist.sh` puts the DLL in the release archive. The installers then unpack it
 into `bleshim/` and add that directory to `WINEPATH`, which is where
 `LoadLibrary("libusb0.dll")` finds it.
+
+Windows searches the application's directory and `system32` *before* `PATH`,
+so another `libusb0.dll` in either wins over this one without a word. The game
+ships none today; `mywhoosh-ble.sh` says so if one appears while a stick is
+plugged in. It also says when an install from before ANT+ support has no DLL
+or no `WINEPATH`: reinstalling fixes both.
 
 Users still need access to the serial device. `TROUBLESHOOTING.md` has the
 udev rule.
