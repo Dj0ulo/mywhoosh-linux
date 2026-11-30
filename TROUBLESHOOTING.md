@@ -59,7 +59,7 @@ All Bluetooth components log to one file (the previous run is saved as
 | Game says Bluetooth is off | Adapter is powered off (`bluetoothctl power on`) or the helper is not reachable |
 | Flatpak Lutris sees no adapter | Install the host Python packages listed above |
 | `hiding Nordic UART from the game` | Normal — avoids a duplicate control channel that breaks ERG/slopes ([#25](https://github.com/Dj0ulo/mywhoosh-linux/issues/25)) |
-| `avahi-daemon is not running` | Network controllers (BikeControl / OpenBikeControl) require `avahi-daemon` on the host — see [Network controller does not show up](#network-controller-does-not-show-up) ([#23](https://github.com/Dj0ulo/mywhoosh-linux/issues/23)) |
+| `avahi-daemon is not running` | Network devices (BikeControl, a KICKR on Direct Connect) require `avahi-daemon` on the host — see [Network device does not show up](#network-device-does-not-show-up) ([#23](https://github.com/Dj0ulo/mywhoosh-linux/issues/23)) |
 | Wrong Bluetooth adapter selected | Set `MYWHOOSH_BLE_ADAPTER=hci1` (or your adapter name) in the environment |
 
 Attach `session.log` when opening an issue.
@@ -87,14 +87,15 @@ bluetoothctl power on
 - **`bluetoothd` restarted:** MyWhoosh will briefly show Bluetooth as off and
   recover automatically; reconnect your sensors from the pairing screen.
 
-## Network controller does not show up
+## Network device does not show up
 
-Network controllers such as **BikeControl** and other OpenBikeControl devices
-are discovered over mDNS through `avahi-daemon` on your host system (Bluetooth
-sensors are unaffected). On some systems — including **SteamOS / Steam Deck** —
+Network controllers such as **BikeControl** and other OpenBikeControl devices,
+and Wahoo trainers on **Direct Connect** (a KICKR or KICKR CORE on Wi-Fi or
+Ethernet), are discovered over mDNS through `avahi-daemon` on your host system
+(Bluetooth sensors are unaffected). On some systems — including **SteamOS / Steam Deck** —
 `avahi-daemon` is installed but disabled by default, which logs
-`avahi-daemon is not running, so no _openbikecontrol._tcp can be found` in
-`session.log` ([#23](https://github.com/Dj0ulo/mywhoosh-linux/issues/23)).
+`avahi-daemon is not running, so no _openbikecontrol._tcp can be found` (or
+`_wahoo-fitness-tnp._tcp` for a trainer) in `session.log` ([#23](https://github.com/Dj0ulo/mywhoosh-linux/issues/23)).
 
 Enable and start `avahi-daemon` on the **host** (even when using the container
 install, since the container talks to the host's `avahi-daemon` over D-Bus):
@@ -107,6 +108,9 @@ sudo systemctl enable --now avahi-daemon
   password, run `passwd` first before running the command above.
 - **Minimal Linux installs:** If the unit is not found, install your distro's
   `avahi` / `avahi-daemon` package first, then enable it.
+- **KICKR on Direct Connect:** Close any other app connected to it (Wahoo app,
+  MyWhoosh Link). A heart-rate strap paired to the KICKR's bridge is offered in
+  the heart-rate slot once the KICKR is connected as your trainer.
 
 ## Skipping automatic updates
 

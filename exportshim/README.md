@@ -29,7 +29,10 @@ A third set is not broken by wine-mono but by the Bonjour gate:
 `OBC_StartScan` and `OBC_StopScan`, the game's search for network controllers
 such as BikeControl, do nothing with no Bonjour service running. Those two are
 pointed at `../bleshim/src/OpenBike.cs`, which searches with Avahi instead (see
-*The OpenBike path, without Bonjour* in `../bleshim/ENGINEERING.md`).
+*The OpenBike path, without Bonjour* in `../bleshim/ENGINEERING.md`). With
+that in place, `WD_GetNetworkState` and `WD_GetDirconServiceAvailability`
+answer true, so the game offers network devices — Wahoo Direct Connect
+trainers among them, found by `../bleshim/src/Dircon.cs` without any export.
 
 This directory fixes all of them without touching the game: it finds the
 function pointers in the running process and replaces them with code of our
