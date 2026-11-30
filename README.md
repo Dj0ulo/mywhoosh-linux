@@ -66,10 +66,11 @@ If you have podman or docker, you need neither Lutris nor Wine: one script runs
 MyWhoosh in a container.
 
 ```bash
-mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/mywhoosh https://github.com/Dj0ulo/mywhoosh-linux/releases/latest/download/mywhoosh && chmod +x ~/.local/bin/mywhoosh && mywhoosh
+curl -fsSL https://github.com/Dj0ulo/mywhoosh-linux/releases/latest/download/install.sh | sh
 ```
 
-`mywhoosh --hd` runs MyWhoosh HD. The first launch downloads the game into a
+This puts a `mywhoosh` command in `~/.local/bin` and pulls its image; no root
+needed. Then `mywhoosh` runs MyWhoosh, and `mywhoosh --hd` MyWhoosh HD. The first launch downloads the game into a
 container volume of its own, and each launch updates it, as above. With an
 NVIDIA card you also need
 [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html),

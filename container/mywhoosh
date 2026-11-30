@@ -4,6 +4,7 @@
 #   mywhoosh              MyWhoosh
 #   mywhoosh --hd         MyWhoosh HD
 #   mywhoosh --shell      a shell in the container instead of the game
+#   mywhoosh --pull       pull the image, and nothing else
 #   mywhoosh --dry-run    print the command instead of running it
 #
 # The image is only the runtime.  The prefix and the game live in a volume per
@@ -39,6 +40,7 @@ for a in "$@"; do
     --hd)       edition=hd ;;
     --shell)    mode=shell ;;
     --dry-run)  dry=1 ;;
+    --pull)     mode=pull ;;
     -h|--help)  sed -n '2,/^set -u/{/^set -u/d;s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
     *)          die "unknown argument '$a' (try --help)" ;;
     esac
@@ -60,6 +62,9 @@ if [ -z "$tool" ]; then
 fi
 case "$tool" in podman|docker) ;; *) die "MYWHOOSH_CONTAINER_TOOL must be podman or docker" ;; esac
 have "$tool" || die "$tool is not installed"
+
+# install.sh pulls here, before anything below asks for a display.
+[ "$mode" = pull ] && exec "$tool" pull "$IMAGE"
 
 uid=$(id -u)
 gid=$(id -g)
