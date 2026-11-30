@@ -73,6 +73,13 @@ say; `bluetoothctl list` shows it). The helper keeps using an adapter that
 returns under the same name, but a renamed one needs the game closed and
 relaunched, which picks the powered adapter again.
 
+If `bluetoothd` itself restarts (it crashes, or someone runs `systemctl restart
+bluetooth`), the game shows Bluetooth as off for a moment and then works again
+once the new one is up; reconnect your sensors from the pairing screen. A crash
+can leave the adapter claiming a scan is in progress when none is. The helper
+log then says the adapter is stuck, and turning Bluetooth off and on as above
+clears it.
+
 To keep the adapter awake permanently, disable USB autosuspend for it. How to do
 that depends on your distribution and on any power-management tool you run (TLP,
 for example, has its own setting). The kernel documents the mechanism under
