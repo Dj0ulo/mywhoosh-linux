@@ -33,6 +33,9 @@ MONO_DIR="Z:$DIR"
 # it ever probed that directory, so an install from then works only if that
 # tree is real -- which is what shim_reachable asks.
 MONO_TREE="$(dirname "$DIR")/drive_c/windows/mono/mono-2.0/lib"
+# The ANT+ bridge, also beside this script, which the installer's WINEPATH
+# puts on the Windows PATH.
+ANT_DLL="libusb0.dll"
 
 # ------------------------------------------------------------ the Flatpak case
 # Lutris is very often a Flatpak, and its sandbox is no place to reach Bluetooth
@@ -160,11 +163,52 @@ deps_report() {
             say "ok    ANT+ stick $(basename "$stick")"
         else
             say "note  ANT+ stick found, but you cannot open it -- the game will not see it."
-            say "      TROUBLESHOOTING.md has the one-line udev rule; replug the stick after."
+            say "      The one-line udev rule is at $ANT_HELP"
+            say "      Replug the stick after adding it."
         fi
+        ant_report
+        break
     done
 
     return $ok
+}
+
+ANT_HELP="https://github.com/Dj0ulo/mywhoosh-linux/blob/main/TROUBLESHOOTING.md#ant-usb-stick"
+
+# The bridge is found on the Windows PATH, which comes after the game's own
+# directory and system32 -- so another libusb0.dll in either (a game update, a
+# Garmin installer run in this prefix) wins over it without a word.
+ant_report() {
+    if [ ! -f "$DIR/$ANT_DLL" ]; then
+        say "note  this install predates ANT+ support ($DIR/$ANT_DLL is missing)."
+        say "      Reinstall from Lutris to use the stick."
+        return
+    fi
+    local other root
+    root="$(dirname "$DIR")/drive_c"
+    other=$(find "$root"/windows/system32 "$root"/MyWhoosh*/MyWhoosh/Binaries/Win64 \
+                 -maxdepth 1 -iname "$ANT_DLL" 2>/dev/null | head -1)
+    if [ -n "$other" ]; then
+        say "note  $other"
+        say "      is found before the ANT+ bridge, so the game will not see the stick."
+        say "      Rename or remove it if nothing else in this prefix needs it."
+    fi
+}
+
+# Will ANT_DLL find the bridge?  Asked at launch, like shim_reachable: an
+# install from before ANT+ support has no WINEPATH.  Only worth saying with a
+# stick plugged in.
+ant_reachable() {
+    local stick
+    for stick in /dev/serial/by-id/*Dynastream*; do
+        [ -e "$stick" ] || continue
+        [ -f "$DIR/$ANT_DLL" ] || return 0   # ant_report already said so
+        case ";${WINEPATH:-};" in *";$MONO_DIR;"*) return 0 ;; esac
+        say "note  ANT+ stick plugged in, but WINEPATH does not name $MONO_DIR,"
+        say "      so the game will not find the ANT+ bridge.  Add WINEPATH=$MONO_DIR"
+        say "      to this game's environment variables in Lutris, or reinstall."
+        return 0
+    done
 }
 
 # Will mono find the shim when the game starts?  Asked at launch, of the
@@ -252,6 +296,7 @@ start)
     if ! shim_reachable; then
         notify "mono will not find the Bluetooth shim -- add MONO_PATH=$MONO_DIR to this game's environment variables in Lutris, or reinstall"
     fi
+    ant_reachable | tee -a "$LOG"
 
     if [ ! -f "$HELPER" ]; then
         notify "the Bluetooth helper is missing ($HELPER)"
