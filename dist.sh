@@ -109,13 +109,29 @@ sed -i "s|^shim_release=.*|shim_release=$tag|" container/mywhoosh
 if ! git diff --quiet || ! git diff --cached --quiet; then
     echo
     echo "lutris/*.yml and container/mywhoosh now pin $tag, and the tree has uncommitted changes."
-    echo "gh tags the release at HEAD, so commit first and run this again:"
+    echo "The release is tagged at HEAD, so commit and push first, then run this again:"
     echo
-    echo "    git commit -am 'Release $tag' && ./dist.sh --release $tag"
+    echo "    git commit -am 'Release $tag' && git push && ./dist.sh --release $tag"
+    exit 1
+fi
+
+# gh creates a missing tag on GitHub, at the commit --target names; without it,
+# at the default branch's tip -- which is not HEAD when HEAD was never pushed,
+# and v0.2.1 was first tagged on a commit pinning v0.2.0 that way.  So HEAD has
+# to be on GitHub already, and the tag goes on HEAD, not on whatever main is.
+head=$(git rev-parse HEAD)
+git fetch --quiet --prune origin
+if [ -z "$(git branch -r --contains "$head")" ]; then
+    echo
+    echo "HEAD ($(git rev-parse --short HEAD)) is on no branch of origin, so GitHub cannot tag it."
+    echo "Push it first, then run this again:"
+    echo
+    echo "    git push && ./dist.sh --release $tag"
     exit 1
 fi
 
 gh release create "$tag" \
+    --target "$head" \
     --title "$tag" \
     --notes "$(printf 'Install with:\n\n    lutris -i https://github.com/Dj0ulo/mywhoosh-linux/releases/download/%s/mywhoosh.yml\n\nor run it in a container (the image is built from this release and pushed as ghcr.io/dj0ulo/mywhoosh-linux:%s):\n\n    mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/mywhoosh https://github.com/Dj0ulo/mywhoosh-linux/releases/download/%s/mywhoosh && chmod +x ~/.local/bin/mywhoosh && mywhoosh\n\n```\n%s\n```\n' "$tag" "$tag" "$tag" "$(cat "$stage/MANIFEST")")" \
     "$archive" lutris/mywhoosh.yml lutris/mywhoosh-hd.yml container/mywhoosh
