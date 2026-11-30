@@ -104,6 +104,12 @@ gets its own connection.
 Connecting can take up to a minute, longer if the sensor was asleep. The game
 stays usable while it waits.
 
+**On the network instead of Bluetooth:** a Wahoo trainer with Direct Connect
+(a KICKR or KICKR CORE on Wi-Fi or Ethernet), and controllers such as
+BikeControl, are found the way they are on Windows, as long as
+`avahi-daemon` is running on your computer (`sudo systemctl enable --now
+avahi-daemon`). They appear in the same device screen.
+
 Still nothing? [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) goes through it step
 by step.
 

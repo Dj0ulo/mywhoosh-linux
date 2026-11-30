@@ -251,7 +251,8 @@ So with no `"Bonjour Service"` running:
 - `ComAwareEventInfo` is never constructed, so it does not matter that wine-mono
   leaves all of it as `NotImplementedException`;
 - `WD_GetDirconServiceAvailability` returns false and the game simply does not
-  offer Direct Connect, which here is correct.
+  offer Direct Connect. (`../exportshim` now answers it true, because both
+  network paths are served without Bonjour; see the two sections below.)
 
 A fresh prefix has no such service, so this costs nothing. A prefix that has had
 Apple's Bonjour installed into it — by iTunes, or deliberately — makes the
@@ -318,7 +319,77 @@ So that is all that is done, and none of it touches Bonjour:
 The gate stays shut, and must: `WahooProgram` is behind it too, and so is the
 `COMException` that sent this project here in the first place.
 
+## Wahoo Direct Connect, without Bonjour
+
+Direct Connect (DIRCON) is a Wahoo trainer — a KICKR or KICKR CORE on Wi-Fi or
+Ethernet — advertising `_wahoo-fitness-tnp._tcp` and speaking its GATT-over-TCP
+protocol. In the game that is `WahooDirconManager.WahooProgram`, one instance
+in `FunctionsManager.MyWhoosh::dirconManager`, and unlike OpenBike it is all
+managed code:
+
+```
+WahooProgram::StartScan(type)  scanDeviceType = type; StartScanningAll:
+                               scannedList.Clear; services.Clear; WFTNP_StartScan
+WahooProgram::WFTNP_StartScan  if (!isBonjourEnabled) return;  Browse(...)
+WahooProgram::ServiceFound     services[serviceName] = ResolveData; Resolve
+WahooProgram::ServiceResolved  TXT "mac-address", "serial-number", then
+                                 auto-connect the saved power device, or
+                                 scannedList[host] = "serial:x:name:x:domain:x:type:x:host:x:port"
+WahooProgram::GetAllScannedDevices
+                               scannedList -> rows, hardwareProtocolType 3
+DirconSensor::WFTNP_Connect    Dns.GetHostAddressesAsync(host); TcpClient
+```
+
+Only the browse and resolve need Bonjour; `DirconSensor` resolves the host
+with `System.Net.Dns` and talks over a `TcpClient`, both fine under wine-mono.
+`isBonjourEnabled` is false behind the gate, so `WFTNP_StartScan` returns
+before browsing, and nothing ever reaches `ServiceFound`. `src/Dircon.cs` is
+the browser:
+
+- **When to browse** is read off the game's own fields every 2 s, because no
+  export is involved: a pairing scan is running (`scanDeviceType` is non-zero;
+  `StopScan` zeroes it), or the pair widget has opened with a saved DIRCON
+  power device to auto-connect — `OnPairWidgetOpen`'s own test. Otherwise the
+  helper is not asked, so a player with no network trainer browses nothing
+  outside the pairing screen. The browse is kept per `Backend.Generation`, as
+  OpenBike's is.
+- **Once per scan**: an instance is handed over when its name is not in
+  `services`. `StartScanningAll` clears `services`, and Bonjour resolves each
+  instance once per browse, so that is exactly when Bonjour would deliver it.
+- **What `ServiceResolved` does is done here**, through reflection on the
+  game's fields and with its own `DirconSensor` and `SendConnectCallback`,
+  following the IL step by step (labels are in the source). Calling
+  `ServiceResolved` itself would be better, and does not work: its first and
+  last parameters are Bonjour's `DNSSDService` and `TXTRecord`, which it
+  dereferences, and those are embedded interop interfaces with vtable-gap
+  placeholders (`_VtblGap1_4` stands for four slots). mono refuses any managed
+  class implementing one — measured in the prefix: `TypeLoadException: Type X
+  has invalid vtable method slot 5` for a compiled class, a native crash for
+  the same class emitted at run time.
+- **The host handed over** is the `.local` name when it resolves inside Wine to
+  exactly the address Avahi found, and the address otherwise. `DirconSensor`
+  resolves it with the host's resolver, which knows `.local` only with
+  nss-mdns, and with several addresses keeps only one containing `192.168`. The
+  game saves whatever it was given with the pairing, and auto-connects to the
+  saved host, so a name survives a DHCP change and an address may not.
+- **The game's connect runs on a thread of its own.** `DirconSensor.Connect`
+  starts an async connection whose first `await` is that DNS lookup; for an
+  address it completes at once and the socket, the handshake and the read
+  loop all run on the caller's thread for the life of the connection. Called
+  from the timer, it did not return (measured).
+
+Measured in the prefix against the game's own DLL, with a stand-in helper and
+a TCP listener for the trainer: nothing browsed while idle; a pairing scan
+browsed, listed the trainer as a network row, and stopped browsing with the
+scan; picking the row (`ConnectDevice`, as `WD_ConnectToDevice` calls it) and
+a saved trainer's auto-connect both dialled the listener.
+
 ## Open
+
+**Direct Connect has not met a real trainer.** Everything up to the TCP
+connection is measured (above); the DIRCON protocol on that connection is the
+game's own code and is not exercised by any test here. Also unseen: a trainer
+on another subnet than `192.168.*` with several addresses for its name.
 
 **The OpenBike path has been ridden once, on one setup:** MyWhoosh HD under
 GE-Proton 11-11 through Lutris, BikeControl on Android and a Zwift Ride. The

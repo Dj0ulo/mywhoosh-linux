@@ -139,15 +139,17 @@ deps_report() {
     fi
     rm -f "$err"
 
-    # Network controllers (BikeControl and other OpenBikeControl devices) are
-    # found over mDNS by avahi-daemon.  Optional: Bluetooth needs none of it,
-    # so this never fails the check, it only says what will not be found.
+    # Network devices -- controllers such as BikeControl (OpenBikeControl)
+    # and Wahoo trainers on Direct Connect -- are found over mDNS by
+    # avahi-daemon.  Optional: Bluetooth needs none of it, so this never fails
+    # the check, it only says what will not be found.
     if $HOST python3 -c "import dbus, sys; sys.exit(0 if dbus.SystemBus().name_has_owner('org.freedesktop.Avahi') else 1)" 2>/dev/null; then
-        say "ok    avahi-daemon (network controllers such as BikeControl)"
+        say "ok    avahi-daemon (BikeControl, and Wahoo trainers on Direct Connect)"
     else
-        say "note  no avahi-daemon -- Bluetooth is unaffected, but network controllers"
-        say "      such as BikeControl will not be found.  It is usually the avahi-daemon"
-        say "      package, enabled with:  sudo systemctl enable --now avahi-daemon"
+        say "note  no avahi-daemon -- Bluetooth is unaffected, but network devices"
+        say "      (BikeControl, a KICKR on Direct Connect) will not be found.  It is"
+        say "      usually the avahi-daemon package, enabled with:"
+        say "      sudo systemctl enable --now avahi-daemon"
     fi
 
     return $ok
