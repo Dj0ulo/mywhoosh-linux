@@ -5,6 +5,7 @@ image with the runtime, and a volume per edition with the prefix and the game.
 
 | File | What it is |
 |---|---|
+| `install.sh` | The `curl … \| sh` installer: puts the launcher of its own release in `~/.local/bin` and pulls the image |
 | `mywhoosh` | The host launcher: picks podman or docker, passes the display, sound, GPU and system bus, and runs the image on the edition's volume |
 | `Dockerfile` | The runtime: WineHQ wine-staging 11.20, wine-mono 11.3.0, DXVK 2.6.2, vkd3d-proton 3.0.1, python3 with `dbus` and `gi`, zenity, and one release archive |
 | `entrypoint.sh` | Inside the container: creates the prefix, installs the game the first time, `mywhoosh-ble.sh start`, the game, `mywhoosh-ble.sh stop` |
@@ -14,6 +15,7 @@ image with the runtime, and a volume per edition with the prefix and the game.
 mywhoosh          # MyWhoosh,    in the volume mywhoosh-standard
 mywhoosh --hd     # MyWhoosh HD, in the volume mywhoosh-hd
 mywhoosh --shell  # a shell in the container, same environment, no game
+mywhoosh --pull   # pull the image, nothing else (what install.sh does)
 mywhoosh --dry-run
 ```
 
@@ -29,7 +31,8 @@ changes only with this repository: `../dist.sh --release vX` publishes the
 release, and `.github/workflows/image.yml` builds
 `ghcr.io/dj0ulo/mywhoosh-linux:vX` from that release's archive. The launcher
 pins the same tag (`shim_release=` at its top, bumped by `dist.sh`), so a
-launcher and its image are always one release.
+launcher and its image are always one release. `install.sh` pins it too, and
+installs the launcher from that release rather than from `latest`.
 
 **The release archive, whole.** The shim, `blehelper.py`, `mywhoosh-ble.sh`,
 `mywhoosh-update.py` and the pinned `ms_store_download.py` come from the one
