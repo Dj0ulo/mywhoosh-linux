@@ -1,8 +1,8 @@
 # mywhoosh-linux
 
 Runs MyWhoosh under Wine and answers its own WinRT Bluetooth calls from BlueZ.
-`CONTRIBUTING.md` maps the repo; `bleshim/` and `exportshim/` each have an
-`ENGINEERING.md` — read them only when working there.
+`ENGINEERING.md` maps the repo and rules; `bleshim/` and `exportshim/` each have
+an `ENGINEERING.md` — read them only when working there.
 
 - **Never modify a file in the game's directory.** The game hashes
   `WindowsConnectivity.dll` and silently stops loading it on any byte change.

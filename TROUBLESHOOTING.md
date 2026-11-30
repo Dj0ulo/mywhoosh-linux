@@ -1,13 +1,33 @@
-# When a sensor does not show up
+# Troubleshooting
 
-Work through these in order. Most problems are solved by the first one.
+## What is likely to work
 
-## 1. Wake the sensor
+- **Bluetooth:** If `bluetoothctl scan on` shows your trainer when you pedal,
+  Bluetooth should work. Connecting multiple sensors at once (such as a trainer
+  and a heart-rate strap) is supported. Connecting can take up to a minute.
+- **Container (Podman or Docker):** Tested on X11 with NVIDIA GPUs. With an
+  NVIDIA GPU you need
+  [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+  and **Podman 5+** or **Docker** (older Podman 4.x cannot use NVIDIA CDI).
+  AMD GPUs, native Wayland, and SELinux (Fedora) are supported by the launcher
+  but less tested.
+- **Flatpak Lutris:** The Flatpak sandbox cannot access Bluetooth directly, so
+  the Bluetooth helper runs on your host system instead. Your host needs two
+  Python packages (distro packages of Lutris already include them):
+  - **Debian / Ubuntu:** `python3-dbus` and `python3-gi`
+  - **Fedora:** `python3-dbus` and `python3-gobject`
+  - **Arch:** `python-dbus` and `python-gobject`
 
-A trainer or strap that is asleep does not advertise itself, so nothing can find
-it. Pedal a turn, or touch the strap, then look again.
+## Sensor does not show up
 
-## 2. Check Bluetooth without the game
+Work through these steps in order.
+
+### 1. Wake the sensor
+
+A sleeping trainer or strap does not advertise itself. Pedal a turn or touch
+the strap, then check again.
+
+### 2. Test Bluetooth outside the game
 
 Quit MyWhoosh, wake the sensor, and scan from Linux directly:
 
@@ -15,74 +35,60 @@ Quit MyWhoosh, wake the sensor, and scan from Linux directly:
 bluetoothctl scan on
 ```
 
-Stop it with Ctrl-C after twenty seconds or so.
+Stop with Ctrl-C after ~20 seconds.
 
-- **Your trainer appears:** Bluetooth is fine, and the problem is between the
-  game and the helper. Go to step 3.
-- **It does not appear:** the game cannot see what Linux cannot see. Nothing in
-  this repository will help until this works; see step 4.
+- **Your sensor appears:** Linux Bluetooth is working. Go to step 3.
+- **It does not appear:** The game cannot see what Linux cannot see. Go to
+  step 4.
 
-## 3. Read the log
+### 3. Check `session.log`
 
-Every part of the Bluetooth support writes to one file, each line tagged with
-the part that wrote it — `[blehelper]`, `[bleshim]`, `[exportshim]`:
+All Bluetooth components log to one file (the previous run is saved as
+`session.log.prev`):
 
-```
-<game directory>/bleshim/session.log
-```
+- **Lutris:** `<game directory>/bleshim/session.log`
+- **Container:** `/data/prefix/bleshim/session.log` inside the container
+  (inspect with `mywhoosh --shell`)
 
-The previous run is kept beside it as `session.log.prev`.
-
-| What you see | What it usually is |
+| Symptom | Cause / Fix |
 |---|---|
-| No log, or nothing in it | The helper is not running, or the game has not reached its device screen |
-| `scanning`, but your trainer never appears | It is asleep (step 1), or Linux cannot see it either (step 2) |
-| A phone or watch shows in `bluetoothctl` but not in the game | Normal. The game only lists devices advertising a fitness service |
-| `is being retried too soon` | The sensor failed to connect a moment ago. To avoid waking it over and over, the next try waits a little longer each time, up to two minutes. Wake the sensor and give it that time |
-| The game says Bluetooth is off | The helper is not reachable, or the adapter is off: `bluetoothctl power on` |
-| Lutris is a Flatpak and there is no adapter | The host needs two Python packages; see the Flatpak note in the [README](README.md#before-you-start) |
-| `hiding Nordic UART from the game` | Normal. The trainer has a second control channel besides FTMS that the game would otherwise send its commands to, with no ERG, slopes or shifting as a result ([#25](https://github.com/Dj0ulo/mywhoosh-linux/issues/25)) |
-| The wrong adapter is used, with more than one | The default is the only powered adapter, or `hci0` if several are. Set `MYWHOOSH_BLE_ADAPTER` (for example `hci1`); see [`lutris/README.md`](lutris/README.md) |
+| No log or empty log | The helper is not running, or the game has not opened the device screen yet |
+| `scanning`, but sensor never appears | Sensor is asleep (step 1) or Linux cannot see it (step 2) |
+| Phone or watch shows in `bluetoothctl` but not in-game | Normal — MyWhoosh only lists fitness devices |
+| `is being retried too soon` | A recent connection attempt failed; retry backs off up to 2 minutes. Wake the sensor and wait |
+| Game says Bluetooth is off | Adapter is powered off (`bluetoothctl power on`) or the helper is not reachable |
+| Flatpak Lutris sees no adapter | Install the host Python packages listed above |
+| `hiding Nordic UART from the game` | Normal — avoids a duplicate control channel that breaks ERG/slopes ([#25](https://github.com/Dj0ulo/mywhoosh-linux/issues/25)) |
+| Wrong Bluetooth adapter selected | Set `MYWHOOSH_BLE_ADAPTER=hci1` (or your adapter name) in the environment |
 
-When opening an issue, attach `session.log`.
+Attach `session.log` when opening an issue.
 
-## 4. When Linux cannot scan either
+### 4. Linux cannot scan either
 
-This is a problem with the computer's Bluetooth, not with MyWhoosh, and the fix
-belongs to your system. The kernel log usually says what is going on:
+Check the kernel log for Bluetooth errors (`sudo` may be required):
 
 ```sh
 journalctl -k --since '-5 min' | grep -Ei 'bluetooth|hci[0-9]|btusb'
 ```
 
-(`sudo` may be needed to read it.)
-
-**Command timeouts or repeated USB resets during a scan** point at the adapter
-or its driver. One known cause is USB autosuspend: Linux puts the adapter to
-sleep when it looks idle, and some dongles — Realtek ones in particular — do not
-always wake up properly. Turning Bluetooth off and on again often gets scanning
-back for a while:
+Power-cycling the adapter often clears a stuck scan or hung dongle:
 
 ```sh
 bluetoothctl power off
 bluetoothctl power on
 ```
 
-A reset can bring the adapter back under a new name (`hci0` becoming `hci1`,
-say; `bluetoothctl list` shows it). The helper keeps using an adapter that
-returns under the same name, but a renamed one needs the game closed and
-relaunched, which picks the powered adapter again.
+- **USB timeouts or resets:** Often caused by USB autosuspend (especially on
+  Realtek dongles). Disable USB autosuspend for your adapter (via your distro's
+  power manager or TLP).
+- **Adapter renumbered (`hci0` → `hci1`):** Close and relaunch MyWhoosh so it
+  picks up the new adapter name.
+- **`bluetoothd` restarted:** MyWhoosh will briefly show Bluetooth as off and
+  recover automatically; reconnect your sensors from the pairing screen.
 
-If `bluetoothd` itself restarts (it crashes, or someone runs `systemctl restart
-bluetooth`), the game shows Bluetooth as off for a moment and then works again
-once the new one is up; reconnect your sensors from the pairing screen. A crash
-can leave the adapter claiming a scan is in progress when none is. The helper
-log then says the adapter is stuck, and turning Bluetooth off and on as above
-clears it.
+## Skipping automatic updates
 
-To keep the adapter awake permanently, disable USB autosuspend for it. How to do
-that depends on your distribution and on any power-management tool you run (TLP,
-for example, has its own setting). The kernel documents the mechanism under
-[USB power management](https://docs.kernel.org/driver-api/usb/power-management.html),
-and your distribution's Bluetooth documentation is the place to look for the
-specifics.
+MyWhoosh requires the latest version to start, so each launch checks for updates
+automatically. If you want to skip the update check, set
+`MYWHOOSH_AUTO_UPDATE=0` in the environment (for Lutris: *Configure → System
+options → Environment variables*).
