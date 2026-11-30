@@ -23,7 +23,7 @@ set -u
 
 # The image this launcher was released with.  `dist.sh --release` bumps this
 # line, as it does the installers' shim_release: the image's tag is the release.
-shim_release=v0.2.0
+shim_release=v0.2.1
 IMAGE="${MYWHOOSH_IMAGE:-ghcr.io/dj0ulo/mywhoosh-linux:$shim_release}"
 
 say()  { echo "[mywhoosh] $*" >&2; }
