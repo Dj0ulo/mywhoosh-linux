@@ -90,6 +90,14 @@ installed version starts as it is, and an interrupted download picks up where
 it stopped at the next launch. To turn this off, set `MYWHOOSH_AUTO_UPDATE=0`
 in the game's environment variables (*Configure → System options*).
 
+The Bluetooth support updates itself the same way: when this repository
+publishes a new release, the next launch downloads it, checks its signature,
+and switches to it before the game starts. You never need to run the installer
+again. This needs `curl` and `ssh-keygen` (OpenSSH), which nearly every
+distribution has. Set `MYWHOOSH_SELF_UPDATE=0` to stay on the release you have.
+The container launcher updates itself and its image in the same way.
+Installs from v0.2.1 or older don't have this yet. Install once more to get it.
+
 ## Connect your trainer and sensors
 
 Pair them from MyWhoosh's own device screen, exactly as you would on Windows.

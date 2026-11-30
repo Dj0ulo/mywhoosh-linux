@@ -31,6 +31,20 @@ release, and `.github/workflows/image.yml` builds
 pins the same tag (`shim_release=` at its top, bumped by `dist.sh`), so a
 launcher and its image are always one release.
 
+**Moving to a newer release.** At each launch the launcher asks GitHub for the
+latest release (one `HEAD` of `releases/latest`). If that release is newer, it
+downloads that release's launcher and its `.sig`, checks the signature against
+the key written into itself (`release_signers=`), checks that the new launcher
+pins that release, and pulls its image. Only then does it replace itself, by a
+rename, run the new launcher with the same arguments, and remove the old image.
+CI publishes the image a few minutes after the release. Until then the pull
+fails and the current release launches as it is, which also happens with no
+network, a bad signature, or a launcher in a directory you can't write to (that
+last case prints the URL instead). `MYWHOOSH_SELF_UPDATE=0` turns it off, and
+so does `MYWHOOSH_IMAGE` or `--dry-run`. Inside the container,
+`mywhoosh-ble.sh` never updates itself: the image's archive is the one the
+launcher chose.
+
 **The release archive, whole.** The shim, `blehelper.py`, `mywhoosh-ble.sh`,
 `mywhoosh-update.py` and the pinned `ms_store_download.py` come from the one
 `mywhoosh-bleshim-<tag>.tar.gz`, never fetched separately: the helper and the

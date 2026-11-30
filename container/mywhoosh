@@ -14,6 +14,7 @@
 #   MYWHOOSH_AUTO_UPDATE=0      skip the game update at launch
 #   MYWHOOSH_BLE_ADAPTER=hciN   use this Bluetooth adapter (default: auto)
 # Read here:
+#   MYWHOOSH_SELF_UPDATE=0      keep this launcher, and its image, at their release
 #   MYWHOOSH_CONTAINER_TOOL     podman or docker, instead of detecting
 #   MYWHOOSH_IMAGE              another image, e.g. one built from a checkout
 #   MYWHOOSH_WAYLAND=1          Wine's native Wayland driver instead of XWayland
@@ -24,7 +25,12 @@ set -u
 # The image this launcher was released with.  `dist.sh --release` bumps this
 # line, as it does the installers' shim_release: the image's tag is the release.
 shim_release=v0.2.1
-IMAGE="${MYWHOOSH_IMAGE:-ghcr.io/dj0ulo/mywhoosh-linux:$shim_release}"
+IMAGE_REPO=ghcr.io/dj0ulo/mywhoosh-linux
+IMAGE="${MYWHOOSH_IMAGE:-$IMAGE_REPO:$shim_release}"
+# Where newer releases come from, and the key they must be signed with: the
+# repository's allowed_signers, which dist.sh checks this line against.
+REPO_URL=https://github.com/Dj0ulo/mywhoosh-linux
+release_signers='mywhoosh-release namespaces="mywhoosh-linux" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOqGyE7TkuLNVIXoeivq+ZLW2Bnv21DTA6laO8M0fvhB'
 
 say()  { echo "[mywhoosh] $*" >&2; }
 warn() { echo "[mywhoosh] WARNING: $*" >&2; }
@@ -60,6 +66,67 @@ if [ -z "$tool" ]; then
 fi
 case "$tool" in podman|docker) ;; *) die "MYWHOOSH_CONTAINER_TOOL must be podman or docker" ;; esac
 have "$tool" || die "$tool is not installed"
+
+# --------------------------------------------------------------- self-update
+# A launcher is one release: it pins its image by tag.  So moving to a newer
+# release is replacing this file with that release's launcher, which pins the
+# newer image, and running it instead.  In order:
+#
+#   1. the latest release is what .../releases/latest redirects to;
+#   2. its launcher must be signed by the key above, and pin that release;
+#   3. its image must pull -- CI builds it a few minutes after the release is
+#      published, and until then this launcher, and its image, carry on;
+#   4. only then is this file replaced (by a rename) and the new one run.
+#
+# Any failure launches this release, as it is.  A launcher somewhere not
+# writable (/usr/local/bin) only says that there is a newer one.
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
+
+self_update() {
+    case "${MYWHOOSH_SELF_UPDATE:-1}" in 0|no|false|off) return ;; esac
+    # Not with an image of one's own, not for a dry run, not twice.
+    [ -z "${MYWHOOSH_IMAGE:-}" ] && [ "$dry" = 0 ] && [ -z "${MYWHOOSH_LAUNCHER_UPDATED:-}" ] || return 0
+    have curl || { warn "no curl -- cannot look for a newer release"; return; }
+    local url latest self tmp
+    url=$(curl -fsSIL -o /dev/null -w '%{url_effective}' --connect-timeout 5 --max-time 15 \
+          "$REPO_URL/releases/latest") || { say "could not reach GitHub -- launching $shim_release"; return; }
+    case "$url" in */releases/tag/v[0-9]*) latest="${url##*/}" ;; *) return ;; esac
+    newer "$latest" "$shim_release" || return 0
+
+    self=$(readlink -f "$0")
+    if [ ! -w "$(dirname "$self")" ] || [ ! -w "$self" ]; then
+        say "$latest is out (this is $shim_release); to update, replace $self with"
+        say "    $REPO_URL/releases/download/$latest/mywhoosh"
+        return
+    fi
+    have ssh-keygen || { warn "$latest is out, but there is no ssh-keygen (openssh-client) to check its signature -- launching $shim_release"; return; }
+
+    say "updating: $shim_release -> $latest"
+    tmp=$(mktemp -d "$(dirname "$self")/.mywhoosh-update.XXXXXX") || return
+    if ! curl -fsSL --connect-timeout 5 --max-time 60 -o "$tmp/mywhoosh"     "$REPO_URL/releases/download/$latest/mywhoosh" ||
+       ! curl -fsSL --connect-timeout 5 --max-time 60 -o "$tmp/mywhoosh.sig" "$REPO_URL/releases/download/$latest/mywhoosh.sig"; then
+        warn "could not download the $latest launcher -- launching $shim_release"
+    elif ! printf '%s\n' "$release_signers" > "$tmp/allowed_signers" ||
+         ! ssh-keygen -Y verify -f "$tmp/allowed_signers" -I mywhoosh-release -n mywhoosh-linux \
+               -s "$tmp/mywhoosh.sig" < "$tmp/mywhoosh" >/dev/null 2>&1; then
+        warn "the $latest launcher is not signed by the release key -- launching $shim_release"
+    elif [ "$(sed -n 's/^shim_release=//p' "$tmp/mywhoosh")" != "$latest" ] || ! bash -n "$tmp/mywhoosh" 2>/dev/null; then
+        warn "the $latest launcher is not one for $latest -- launching $shim_release"
+    elif ! "$tool" pull "$IMAGE_REPO:$latest"; then
+        say "the $latest image is not available yet -- launching $shim_release"
+    elif chmod 755 "$tmp/mywhoosh" && mv -f "$tmp/mywhoosh" "$self"; then
+        rm -rf "$tmp"
+        MYWHOOSH_LAUNCHER_UPDATED="$shim_release" exec "$self" "$@"
+    fi
+    rm -rf "$tmp"
+}
+self_update "$@"
+# Run by the launcher this one replaced: its image is of no further use.
+if [ -n "${MYWHOOSH_LAUNCHER_UPDATED:-}" ] && [ "$MYWHOOSH_LAUNCHER_UPDATED" != "$shim_release" ]; then
+    say "updated to $shim_release"
+    "$tool" image rm "$IMAGE_REPO:$MYWHOOSH_LAUNCHER_UPDATED" >/dev/null 2>&1
+fi
+unset MYWHOOSH_LAUNCHER_UPDATED
 
 uid=$(id -u)
 gid=$(id -g)
