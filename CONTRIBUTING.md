@@ -14,7 +14,8 @@ runs it under Wine and, harder, connects real fitness sensors to it — the game
 | `tools/` | Small programs that read the game's own bytecode; every decision here comes from them |
 | `lutris/` | The Lutris installers, the script that runs the helper beside the game, and the game updater |
 | `container/` | The container image (runtime only; the game lives in a volume), its entrypoint, and the host launcher |
-| `dist.sh` | Builds the release archive the installers download, and publishes it |
+| `dist.sh` | Builds the release archive the installers download, and publishes it, signed |
+| `allowed_signers` | The public key releases are signed with; installs accept updates signed by it |
 | `patch/` | The older launch-only patch, no longer installed by anything |
 
 Every one of these has a `README.md` for orientation. `bleshim/` and
