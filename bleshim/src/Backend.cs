@@ -42,11 +42,13 @@ namespace MyWhoosh.Ble
         public string Characteristic;       // value only
         public byte[] Value;                // value only
         public bool Connected;              // connection only
-        // service / service_lost only: an mDNS instance for the OpenBike path.
+        // service / service_lost only: an mDNS instance, for the OpenBike
+        // path (OpenBike.cs) or the Wahoo Direct Connect one (Dircon.cs).
         public string ServiceType;          // "_openbikecontrol._tcp"
         public string Host;                 // "bikecontrol-217e.local"
         public string Ip;                   // "192.168.1.20", IPv4
         public int Port;
+        public List<string> Txt;            // service only: "key=value", as advertised
     }
 
     static class Backend
@@ -371,6 +373,13 @@ namespace MyWhoosh.Ble
                 if (s != null) uuids.Add(s.ToLowerInvariant());
             }
             ev.Uuids = uuids;
+            var txt = new List<string>();
+            foreach (object t in Json.Arr(msg, "txt"))
+            {
+                string s = t as string;
+                if (s != null) txt.Add(s);
+            }
+            ev.Txt = txt;
 
             lock (Events)
             {

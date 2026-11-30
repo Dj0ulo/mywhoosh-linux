@@ -71,6 +71,10 @@ namespace MyWhoosh.Ble
                 return;
             }
 
+            // Wahoo Direct Connect needs no export, only the game's own
+            // types, so it starts here whether or not the shim does.
+            Dircon.Start();
+
             string path = Environment.GetEnvironmentVariable("MYWHOOSH_SHIM_DLL");
             if (path != null && path.Length == 0)
             {

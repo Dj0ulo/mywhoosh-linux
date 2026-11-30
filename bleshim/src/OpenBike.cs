@@ -118,7 +118,8 @@ namespace MyWhoosh.Ble
         /// the Bonjour service is installed -- both false here -- and on false
         /// its controller button offers to install Bonjour ("Dircon Service
         /// Unavailable") instead of scanning.  With StartScan redirected here,
-        /// discovery works, so the answer is yes.  Clicking "Yes" on that offer
+        /// and Direct Connect trainers browsed for by Dircon.cs, discovery
+        /// works, so the answer is yes.  Clicking "Yes" on that offer
         /// would run the game's bonjoursdksetup.exe and open the gate, which is
         /// the one thing that must not happen.
         public static bool NetworkState() { return Yes(ref saidNetworkState, "WD_GetNetworkState"); }
