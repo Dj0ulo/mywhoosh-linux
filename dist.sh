@@ -133,7 +133,7 @@ fi
 gh release create "$tag" \
     --target "$head" \
     --title "$tag" \
-    --notes "$(printf 'Install with:\n\n    lutris -i https://github.com/Dj0ulo/mywhoosh-linux/releases/download/%s/mywhoosh.yml\n\nor run it in a container (the image is built from this release and pushed as ghcr.io/dj0ulo/mywhoosh-linux:%s):\n\n    curl -fsSL https://github.com/Dj0ulo/mywhoosh-linux/releases/download/%s/install.sh | sh\n\n```\n%s\n```\n' "$tag" "$tag" "$tag" "$(cat "$stage/MANIFEST")")" \
+    --notes "$(printf 'Run it in a container:\n\n    curl -fsSL https://github.com/Dj0ulo/mywhoosh-linux/releases/download/%s/install.sh | sh\n\nor install it with Lutris:\n\n    lutris -i https://github.com/Dj0ulo/mywhoosh-linux/releases/download/%s/mywhoosh.yml\n' "$tag" "$tag")" \
     "$archive" lutris/mywhoosh.yml lutris/mywhoosh-hd.yml container/mywhoosh container/install.sh
 
 echo
