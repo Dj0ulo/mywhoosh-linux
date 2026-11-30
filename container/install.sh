@@ -16,7 +16,7 @@
 # The release this script was published with.  `dist.sh --release` bumps this
 # line: the launcher installed is the one from the same release, never a newer
 # one this script has not been tested with.
-shim_release=v0.2.1
+shim_release=v0.2.2
 
 main() {
     set -eu
