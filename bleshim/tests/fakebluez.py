@@ -102,6 +102,7 @@ class FakeBluez:
         bz.om = Mock()
         bz.om.GetManagedObjects.side_effect = lambda: self.tree
         bz.nus_hidden = set()
+        bz.empty_skipped = set()
         return bz
 
     def server(self):

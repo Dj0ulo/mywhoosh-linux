@@ -197,5 +197,31 @@ class OptionTypeTests(unittest.TestCase):
         self.assert_sv(self.ch.WriteValue.call_args[0][1])
 
 
+class EmptyWriteTests(unittest.TestCase):
+    """A zero-length write never reaches the device (issue #8)."""
+
+    def setUp(self):
+        self.fake = FakeBluez()
+        self.dev, self.locked_hr, self.open_hr = self.fake.watch(ADDR)
+        self.fake.props(self.locked_hr, helper.CHAR_IFACE)["Flags"] = ["write"]
+        self.bz = self.fake.handle()
+        self.ch = Mock()
+        self.bz.char_at = Mock(return_value=self.ch)
+
+    def test_not_sent(self):
+        self.bz.write(ADDR, HR_MEASUREMENT, b"", True)
+        self.ch.WriteValue.assert_not_called()
+
+    def test_said_once_per_characteristic(self):
+        with patch.object(helper, "log") as log:
+            self.bz.write(ADDR, HR_MEASUREMENT, b"", True)
+            self.bz.write(ADDR, HR_MEASUREMENT, b"", True)
+        self.assertEqual(log.call_count, 1)
+
+    def test_one_byte_still_sent(self):
+        self.bz.write(ADDR, HR_MEASUREMENT, b"\x00", True)
+        self.ch.WriteValue.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
