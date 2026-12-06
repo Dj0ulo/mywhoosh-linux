@@ -68,6 +68,9 @@ ARG DEBIAN_FRONTEND=noninteractive
 #   - it has the wayland driver (since 9.x), and WineHQ keeps every past
 #     build in its repository, so the pin keeps resolving.
 # It does not ship wine-mono; the matching one is added above, by hash.
+# WineHQ builds keep their debug info, a gigabyte of the 1.7 GB in lib/wine:
+# stripped in the same layer that installs it, or the layer keeps the bytes.
+# binutils' strip reads both ELF and PE, and only goes for this.
 ARG WINE_VERSION=11.20~${DEBIAN_VERSION}-1
 
 # - python3-dbus, python3-gi: blehelper.py (BlueZ over D-Bus, GLib main loop)
@@ -93,7 +96,13 @@ RUN dpkg --add-architecture i386 \
         libvulkan1 mesa-vulkan-drivers libgl1 libegl1 \
         libpulse0 \
         procps \
- && apt-get purge -y gpg curl && apt-get autoremove -y \
+ && apt-get install -y --no-install-recommends binutils \
+ && find /opt/wine-staging/lib/wine -type f \
+        \( -name '*.so' -o -name '*.dll' -o -name '*.exe' -o -name '*.sys' \
+           -o -name '*.drv' -o -name '*.acm' -o -name '*.ax' -o -name '*.cpl' \
+           -o -name '*.ocx' -o -name '*.tlb' -o -name '*.ds' \) \
+        -exec strip --strip-debug {} + \
+ && apt-get purge -y gpg curl binutils && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=fetch /fetch/out/mono /opt/wine-staging/share/wine/mono
