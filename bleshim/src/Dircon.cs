@@ -415,6 +415,98 @@ namespace MyWhoosh.Ble
             t.Start();
         }
 
+        // ------------------------------------------------- heart rate
+
+        // EDeviceTypeEnum 4 is a heart-rate device.
+        const int HeartDevice = 4;
+        const string HeartRateService = "0000180d";
+        static string heartNote;            // the last thing HeartRows logged
+
+        /// Rows to add to WD_GetScannedDevicesList: the connected network
+        /// trainer, offered as a heart-rate source, when it carries one.
+        /// Called by ../../exportshim on every poll of that list.  Never
+        /// throws; nothing to add is an empty array.
+        ///
+        /// A KICKR with a strap paired to its built-in bridge passes the
+        /// strap on as the Heart Rate service, and the game's DirconSensor
+        /// reads it: it keeps 180D in WFTNP_DiscoverServices, subscribes to
+        /// 2A37 and stores each value in SensorBase.Heart.  PairDevice can
+        /// pair the paired trainer as heart rate (deviceType 4 under the
+        /// pairedList[1] branch), and GetHeart reads it from pairedList[4].
+        /// What never happens is the row to pick: GetAllScannedDevices
+        /// offers the paired trainer as controllable or cadence, and as heart
+        /// only from a cadence pairing during a *cadence* scan.  So during a
+        /// heart-rate scan, this builds the row the game builds for the other
+        /// two, from the same calls.
+        public static object[] HeartRows()
+        {
+            try { return HeartRowsCore(); }
+            catch (Exception e)
+            {
+                Exception inner = e is TargetInvocationException && e.InnerException != null ? e.InnerException : e;
+                HeartNote("Dircon: heart-rate row failed: " + inner.GetType().Name + ": " + inner.Message);
+                return new object[0];
+            }
+        }
+
+        static object[] HeartRowsCore()
+        {
+            object mgr = Manager();
+            if (mgr == null) return new object[0];
+            Type prog = mgr.GetType();
+            if (Convert.ToInt32(Get(prog, mgr, "scanDeviceType")) != HeartDevice
+                || Convert.ToInt32(Get(prog, mgr, "scanMechanism")) != 0
+                || Flag(prog, mgr, "isApplicationQuitRequested"))
+            {
+                heartNote = null;           // next heart scan says its piece again
+                return new object[0];
+            }
+
+            IDictionary paired = Get(prog, mgr, "pairedList") as IDictionary;
+            if (paired == null || Lookup(paired, HeartDevice) != null) return new object[0];
+            object sensor = Lookup(paired, PowerDevice);
+            if (sensor == null) return new object[0];
+            Type st = sensor.GetType();
+            if (!Flag(st, sensor, "isConnected") || Convert.ToUInt64(Get(st, sensor, "identifier")) == 0)
+                return new object[0];
+
+            string name = Get(st, sensor, "sensorName") as string ?? "the trainer";
+            IDictionary services = Get(st, sensor, "WFTNP_Services") as IDictionary;
+            bool hasHeart = false;
+            var seen = new StringBuilder();
+            if (services != null)
+                foreach (object k in services.Keys)
+                {
+                    string s = (k as string ?? "").Replace("-", "").ToLowerInvariant();
+                    if (s.StartsWith(HeartRateService, StringComparison.Ordinal)) hasHeart = true;
+                    if (seen.Length > 0) seen.Append(", ");
+                    seen.Append(k);
+                }
+            if (!hasHeart)
+            {
+                HeartNote("Dircon: " + name + " offers no Heart Rate service over Direct Connect"
+                          + " (services: " + (seen.Length == 0 ? "none" : seen.ToString()) + ")");
+                return new object[0];
+            }
+
+            // GetAllScannedDevices IL_0079..IL_009e, with scanDeviceType 4.
+            object desc = st.GetMethod("GetSensorDescription", AnyInstance, null, Type.EmptyTypes, null)
+                            .Invoke(sensor, null);
+            MethodInfo info = desc.GetType().GetMethod("GetDeviceInformation", AnyInstance);
+            object devType = Enum.ToObject(info.GetParameters()[0].ParameterType, HeartDevice);
+            object row = info.Invoke(desc, new object[] { devType });
+            Set(row.GetType(), row, "displayValue", "");
+            HeartNote("Dircon: offering " + name + " as a heart-rate source (Heart Rate service over Direct Connect)");
+            return new object[] { row };
+        }
+
+        static void HeartNote(string msg)
+        {
+            if (msg == heartNote) return;
+            heartNote = msg;
+            Backend.Log(msg);
+        }
+
         static object SavedPower(Type prog, object mgr)
         {
             IDictionary saved = Get(prog, mgr, "autoConnectDeviceList") as IDictionary;
