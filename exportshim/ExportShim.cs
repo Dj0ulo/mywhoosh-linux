@@ -231,6 +231,31 @@ namespace MyWhoosh
             if (attach != null) attach.Invoke(null, null);
         }
 
+        // ------------------------------------------------- Direct Connect
+
+        // The game never offers a Direct Connect trainer as a heart-rate
+        // source, though its sensor code reads the trainer's Heart Rate
+        // service and can pair it as one.  ../bleshim/src/Dircon.cs builds
+        // that row (HeartRows, which explains why); it is appended to what
+        // WD_GetScannedDevicesList returns.  Found by name, as OpenBike is.
+
+        const string DirconType = "MyWhoosh.Ble.Dircon";
+
+        static Func<object[]> DirconHeartRows()
+        {
+            Type dircon = null;
+            foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
+                if (a.GetName().Name == BleAssembly) { dircon = a.GetType(DirconType, false); break; }
+            MethodInfo mi = dircon == null ? null
+                : dircon.GetMethod("HeartRows", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+            if (mi == null)
+            {
+                Log("Dircon: no " + DirconType + ".HeartRows loaded; no heart-rate row for network trainers");
+                return null;
+            }
+            return (Func<object[]>)Delegate.CreateDelegate(typeof(Func<object[]>), mi);
+        }
+
         static bool HookSlot(IntPtr module, string name, Delegate fn)
         {
             IntPtr stub = GetProcAddress(module, name);
@@ -424,6 +449,7 @@ namespace MyWhoosh
             if (slot == IntPtr.Zero) return false;
 
             var poller = new Poller(name, mi, elem);
+            if (name == "WD_GetScannedDevicesList") poller.extra = DirconHeartRows();
             GetListFn fn = poller.Call;
             IntPtr thunk = Marshal.GetFunctionPointerForDelegate(fn);
             Rooted.Add(fn);
@@ -490,6 +516,9 @@ namespace MyWhoosh
             int lastCount = -1;
             DateTime lastLoggedAt;
 
+            // Rows ../bleshim adds to the game's own list; null for none.
+            internal Func<object[]> extra;
+
             internal Poller(string name, MethodInfo method, Type elem)
             {
                 this.name = name;
@@ -524,6 +553,7 @@ namespace MyWhoosh
                 // A direct managed call: the signature mono cannot marshal is
                 // not marshalled at all on this side.
                 List<object> devices = Invoke(name, method);
+                if (extra != null) devices.AddRange(extra());
 
                 int count = devices.Count;
 

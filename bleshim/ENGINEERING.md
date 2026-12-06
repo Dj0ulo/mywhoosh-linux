@@ -384,6 +384,29 @@ browsed, listed the trainer as a network row, and stopped browsing with the
 scan; picking the row (`ConnectDevice`, as `WD_ConnectToDevice` calls it) and
 a saved trainer's auto-connect both dialled the listener.
 
+### Heart rate through the trainer
+
+A KICKR with a strap paired to its built-in bridge passes the strap on as the
+Heart Rate service, over Bluetooth and over Direct Connect. The game's
+`DirconSensor` reads it (`180D` is kept by `WFTNP_DiscoverServices`, `2A37` is
+subscribed and lands in `SensorBase.Heart`), `PairDevice` can pair the paired
+trainer as heart rate (`deviceType` 4 under its `pairedList[1]` branch), and
+`GetHeart` reads `pairedList[4]`. But `GetAllScannedDevices` never lists the
+row to pick: it offers the paired trainer as controllable or cadence, and as
+heart rate only from a cadence pairing during a *cadence* scan — a slip, by
+the look of its neighbours. That is the game's code, so it is the same on
+Windows.
+
+`Dircon.HeartRows` builds that row during a heart-rate scan, with the game's
+own `GetSensorDescription().GetDeviceInformation(4)`, when the trainer is
+paired as power, connected, not yet paired as heart rate, and lists `180D` in
+`WFTNP_Services`; it logs the services it saw when it does not. `../exportshim`
+appends it to what `WD_GetScannedDevicesList` returns. Measured in the prefix
+against the game's DLL with a stand-in sensor: the row appears only then,
+picking it through `ConnectDevice` pairs the trainer as heart rate and calls the
+engine's `ConnectCallback`, and `GetHeart` returns the sensor's value. Not
+seen: whether a real KICKR lists `180D` over Direct Connect.
+
 ## Open
 
 **Direct Connect has not met a real trainer.** Everything up to the TCP
