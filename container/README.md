@@ -14,7 +14,10 @@ container image.
   into the volume, and each launch checks for game updates automatically.
 - **On the host:** the `mywhoosh` launcher (installed in `~/.local/bin`), which
   picks Podman or Docker and forwards your display, audio, GPU, and Bluetooth
-  (D-Bus) into the container.
+  (D-Bus) into the container. Each launch checks for launcher and image updates
+  automatically. This needs `ssh-keygen` (the `openssh-client` package) to check
+  their signatures. If you installed v0.2.2 or older, run the install command
+  once more to get this.
 
 ## Usage
 
@@ -57,6 +60,7 @@ Pass environment variables before `mywhoosh` to override defaults:
 |---|---|
 | `MYWHOOSH_CONTAINER_TOOL` | Force `podman` or `docker` instead of auto-detecting |
 | `MYWHOOSH_AUTO_UPDATE=0` | Skip checking for game updates at launch (does not skip the first install) |
+| `MYWHOOSH_SELF_UPDATE=0` | Skip checking for launcher and image updates at launch |
 | `MYWHOOSH_BLE_ADAPTER` | Use a specific Bluetooth adapter, e.g. `hci1` (default: `auto`) |
 | `MYWHOOSH_WAYLAND=1` | Use Wine's native Wayland driver instead of X11/XWayland |
 | `MYWHOOSH_NVIDIA=0` | Launch even if an NVIDIA GPU is not reachable by the container runtime |

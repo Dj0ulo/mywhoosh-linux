@@ -178,6 +178,7 @@ Two environment variables, settable in Lutris under *Configure → System option
 | `MYWHOOSH_BLE_PORT` | `27019` | The loopback port the two halves meet on |
 | `MYWHOOSH_SHIM_LOG` | `$GAMEDIR/bleshim/session.log` | Where every layer logs |
 | `MYWHOOSH_AUTO_UPDATE` | `1` | `0` skips the game update at launch |
+| `MYWHOOSH_SELF_UPDATE` | `1` | `0` keeps `bleshim/` at the release it has |
 
 The log is the diagnostic tool: the helper, the shim inside the prefix and the
 export shim all write to that one file, each with its own tag, and the
@@ -211,15 +212,56 @@ lutris -i https://github.com/Dj0ulo/mywhoosh-linux/releases/latest/download/mywh
 
 So a change under `../bleshim/src/`, `../exportshim/`, `blehelper.py`,
 `mywhoosh-ble.sh` or `mywhoosh-update.py` reaches nobody until a release is cut.
-That includes the updater itself: an install from before it has no update path
-except a reinstall. And since the installers download the game with the updater
+Once one is cut, it reaches every install at its next launch, without a
+reinstall (see below). Since the installers download the game with the updater
 from the archive they pin, a `.yml` pinning a release older than `--install`
 installs no game: test with `debug.sh`, which installs this checkout's archive.
 
+### How an install follows releases
+
+`mywhoosh-ble.sh start` brings `bleshim/` up to the latest release before
+anything else:
+
+1. It reads the latest tag from where `releases/latest` redirects to: one
+   `HEAD` request, with no API and no token.
+2. It replaces `bleshim/` only when that tag is newer than the `version` in
+   `MANIFEST`. A local build (named after its commit, as `debug.sh` makes) is
+   never replaced, and an older tag is never installed.
+3. It downloads `mywhoosh-bleshim-<tag>.tar.gz` and its `.sig`, and checks the
+   signature against the `allowed_signers` **already installed**. A release is
+   trusted only if the key of the one before it vouches for it.
+4. It unpacks the archive into `.bleshim.update/` beside `bleshim/` and checks
+   every hash in its `MANIFEST`.
+5. It swaps the directories with two renames, moves the logs across, and
+   `exec`s the new release's `start`, which runs the rest of the launch.
+
+It runs only when no helper is listening, so nothing in `bleshim/` is open, and
+mono hasn't loaded the shim yet. The helper and the shim are swapped together,
+so they always speak the same protocol. Every failure (no network, no `curl` or
+`ssh-keygen`, a bad signature or hash) is logged and leaves the installed
+release in place. Under Flatpak, `curl` and `ssh-keygen` run on the host,
+through `flatpak-spawn`.
+
+Only the archive's contents follow releases. The `.yml`'s own settings
+(`MONO_PATH`, the pre-launch hooks, the runner, DXVK) change only with a
+reinstall, so a release that needs one of them changed has to say so to the
+user: its `start` is the place to check for it, as `shim_reachable` does for
+`MONO_PATH`. Installs from v0.2.2 and older predate this, and need one
+reinstall to get it.
+
 ```sh
 ../dist.sh                 # build and pack into ../build/, to test by hand
-../dist.sh --release v2    # bump the .yml pins, then publish with gh
+../dist.sh --release v2    # bump the .yml pins, sign, then publish with gh
 ```
+
+`--release` signs the archive and the container launcher with
+`ssh-keygen -Y sign` and the key at `~/.ssh/mywhoosh-release`
+(`MYWHOOSH_RELEASE_KEY` to change it). It checks each signature against
+`../allowed_signers` before uploading. **Keep that key safe and backed up.**
+Without it, no install will accept another release. To rotate it, ship the new
+public key in `allowed_signers` (and in the launcher's `release_signers=`) in a
+release signed with the old key, then sign the following releases with the new
+one.
 
 `--release` bumps `shim_release` in both `.yml` files and stops if that leaves
 the tree dirty — `gh` tags the release at `HEAD`, and the tag has to point at
