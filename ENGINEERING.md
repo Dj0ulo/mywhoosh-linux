@@ -17,7 +17,10 @@ Rather than patching the game, this repository supplies the missing piece:
    to a Linux-side Python helper (`blehelper.py`) that talks to BlueZ over D-Bus.
 3. A small native/managed shim (`exportshim/`) replaces four game entry points
    in memory that wine-mono cannot marshal correctly.
-4. **No file in the game's directory is ever modified.** MyWhoosh hashes
+4. A native DLL (`storeshim/`) answers the game's Microsoft Store calls as a
+   Store with nothing for sale. It is registered as a WinRT class in the
+   prefix's registry at each launch.
+5. **No file in the game's directory is ever modified.** MyWhoosh hashes
    `WindowsConnectivity.dll` and silently stops loading it if even a single byte
    differs.
 
@@ -29,6 +32,7 @@ Rather than patching the game, this repository supplies the missing piece:
 | [`lutris/`](lutris/README.md) | Lutris installers (`mywhoosh.yml`, `mywhoosh-hd.yml`), pre/post-launch helper script (`mywhoosh-ble.sh`), and Microsoft Store updater (`mywhoosh-update.py`) |
 | [`bleshim/`](bleshim/README.md) | Bluetooth stack: .NET assembly loaded by the game, plus the Linux BlueZ helper (`blehelper.py`) |
 | [`exportshim/`](exportshim/README.md) | In-memory replacements for game entry points that wine-mono marshals wrongly |
+| [`storeshim/`](storeshim/README.md) | Native `Windows.Services.Store.StoreContext` stub (MyWhoosh 6.4+ crashes at startup without it) and the script that registers it in the prefix |
 | [`winmd/`](winmd/README.md) | Declaration-only WinRT stubs needed just to start the game (the "Bluetooth off" fallback) and metadata inspection scripts |
 | [`tools/`](tools/README.md) | Small tools for inspecting the game's IL and metadata |
 | [`patch/`](patch/README.md) | Older launch-only binary patch approach, kept for reference and no longer installed |
