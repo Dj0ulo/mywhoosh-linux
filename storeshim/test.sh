@@ -9,7 +9,10 @@
 set -e
 cd "$(dirname "$0")"
 WINE="${WINE:-wine}"
-WINESERVER="${WINESERVER:-$(dirname "$(command -v "$WINE")")/wineserver}"
+# Beside the real wine, not the PATH symlink: /usr/bin/wine and
+# /usr/bin/wineserver can belong to two different Wine installs, and -w on the
+# wrong server returns before the prefix is written.
+WINESERVER="${WINESERVER:-$(dirname "$(readlink -f "$(command -v "$WINE")")")/wineserver}"
 
 ./build.sh
 export WINEPREFIX="$(mktemp -d)"
