@@ -1,0 +1,76 @@
+# Build everything and run the tests that need neither the game nor Bluetooth
+# hardware, on every PR and every push to main.
+#
+# What this cannot check: anything under the prefix's wine-mono (winetest.sh),
+# the game itself, or a real sensor.  A green run means it builds and the fake
+# walks hold on the host's mono -- still test in the prefix.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # The system python3, not setup-python: dbus-python and PyGObject come
+      # from apt and only import into the interpreter they were built for.
+      - name: Install toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3-dbus python3-gi mono-devel gcc-mingw-w64-x86-64 shellcheck
+
+      - name: Python unit tests
+        run: |
+          python3 -m unittest discover -s bleshim/tests -v
+          python3 -m unittest discover -s patch/tests -v
+
+      # The coverage check needs the game's WindowsConnectivity.dll; the newest
+      # one committed as a fixture stands in for it.  Any member the game
+      # references and the build does not implement fails here.
+      - name: Stand in for the game's libraries
+        run: |
+          mkdir -p "$RUNNER_TEMP/game"
+          latest=$(ls patch/tests/fixtures/WindowsConnectivity_*.dll | sort -V | tail -1)
+          echo "coverage checked against $latest"
+          cp "$latest" "$RUNNER_TEMP/game/WindowsConnectivity.dll"
+          echo "GAME_LIBS=$RUNNER_TEMP/game" >> "$GITHUB_ENV"
+
+      - name: Build winmd
+        run: winmd/build.sh
+
+      - name: Build bleshim
+        run: bleshim/build.sh
+
+      - name: Build exportshim
+        run: exportshim/build.sh
+
+      - name: Build storeshim
+        run: storeshim/build.sh
+
+      - name: bleshim regression (host mono, fake helper)
+        working-directory: bleshim
+        run: |
+          mcs -out:build/TestBle.exe -r:build/Windows.dll TestBle.cs
+          ./regression.sh --stub
+          ./regression.sh --stub --slow-radios
+          ./regression.sh --thin
+
+      # Errors only: the warnings left are deliberate or harmless, and a check
+      # that is red from day one gets ignored.
+      - name: shellcheck
+        run: git ls-files -z '*.sh' container/mywhoosh | xargs -0 shellcheck -S error
