@@ -38,5 +38,5 @@ Patch a copy of the prefix, not one you also want Bluetooth in: the two
 approaches are mutually exclusive, and that is the whole reason this is no
 longer the default.
 
-Tests live in [`tests/`](tests/README.md) and run against real DLLs from two
+Tests live in [`tests/`](tests/README.md) and run against real DLLs from three
 MyWhoosh releases.

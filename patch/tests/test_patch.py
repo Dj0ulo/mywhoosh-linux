@@ -4,10 +4,10 @@
 Run with:  python3 -m unittest discover patch/tests
        or:  python3 patch/tests/test_patch.py
 
-The fixtures are the real WindowsConnectivity.dll shipped with two different
-MyWhoosh releases (5.7.2 and 5.8.2), which use *different* method-body offsets.
-That is exactly what the by-name lookup is meant to survive, so we assert the
-patch lands on the right method in both.
+The fixtures are the real WindowsConnectivity.dll shipped with three different
+MyWhoosh releases (5.7.2, 5.8.2 and 6.4.1), which use *different* method-body
+offsets.  That is exactly what the by-name lookup is meant to survive, so we
+assert the patch lands on the right method in each.
 """
 
 import glob

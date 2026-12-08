@@ -79,7 +79,7 @@ Windows.Devices.Bluetooth.Advertisement.BluetoothLEAdvertisement
 ```
 
 `build.sh` runs the check automatically when it can find the DLL. The same 34
-types and 61 members cover MyWhoosh 5.7.2, 5.8.2 and 6.1.2 unchanged, so a game
+types and 61 members cover MyWhoosh 5.7.2, 5.8.2, 6.1.2 and 6.4.1 unchanged, so a game
 update reaching further into WinRT shows up here as a failed check rather than
 as a crash mid-ride.
 
