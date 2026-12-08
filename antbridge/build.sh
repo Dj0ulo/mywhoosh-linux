@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build libusb0.dll, the ANT+ bridge, for the Wine prefix -- and anttest.exe,
-# which test.sh runs against it.
+# which test.sh runs against it, and antprobe.exe, which
+# ../container/test-ant.sh runs in the container image.
 #
 #   ./build.sh
 #
@@ -20,7 +21,7 @@ if command -v clang >/dev/null && command -v lld-link >/dev/null && command -v l
     {
         echo "LIBRARY kernel32.dll"
         echo "EXPORTS"
-        sed -n 's/^IMP [^(]*[ *]\([A-Za-z]*\)(.*/\1/p' libusb0.c test.c | sort -u
+        sed -n 's/^IMP [^(]*[ *]\([A-Za-z]*\)(.*/\1/p' libusb0.c test.c probe.c | sort -u
     } > build/kernel32.def
     llvm-dlltool -m i386:x86-64 -d build/kernel32.def -l build/kernel32.lib
 
@@ -30,12 +31,17 @@ if command -v clang >/dev/null && command -v lld-link >/dev/null && command -v l
     clang --target=x86_64-pc-windows-msvc $CFLAGS -c test.c -o build/anttest.obj
     lld-link /subsystem:console /nodefaultlib /entry:entry /out:build/anttest.exe \
              build/anttest.obj build/kernel32.lib
+    clang --target=x86_64-pc-windows-msvc $CFLAGS -c probe.c -o build/antprobe.obj
+    lld-link /subsystem:console /nodefaultlib /entry:entry /out:build/antprobe.exe \
+             build/antprobe.obj build/kernel32.lib
     clang --version | head -1 > build/toolchain
 elif command -v x86_64-w64-mingw32-gcc >/dev/null; then
     x86_64-w64-mingw32-gcc $CFLAGS -nostdlib -shared -Wl,--entry,DllMain \
         -o build/libusb0.dll libusb0.c -lkernel32
     x86_64-w64-mingw32-gcc $CFLAGS -nostdlib -Wl,--entry,entry -Wl,--subsystem,console \
         -o build/anttest.exe test.c -lkernel32
+    x86_64-w64-mingw32-gcc $CFLAGS -nostdlib -Wl,--entry,entry -Wl,--subsystem,console \
+        -o build/antprobe.exe probe.c -lkernel32
     echo "x86_64-w64-mingw32-gcc $(x86_64-w64-mingw32-gcc -dumpversion)" > build/toolchain
 else
     echo "antbridge needs clang + lld, or MinGW-w64 (x86_64-w64-mingw32-gcc) -- see the top of build.sh" >&2

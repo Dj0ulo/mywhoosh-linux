@@ -13,11 +13,11 @@ container image.
   `mywhoosh-hd`). The first launch downloads the game from the Microsoft Store
   into the volume, and each launch checks for game updates automatically.
 - **On the host:** the `mywhoosh` launcher (installed in `~/.local/bin`), which
-  picks Podman or Docker and forwards your display, audio, GPU, and Bluetooth
-  (D-Bus) into the container. Each launch checks for launcher and image updates
-  automatically. This needs `ssh-keygen` (the `openssh-client` package) to check
-  their signatures. If you installed v0.2.2 or older, run the install command
-  once more to get this.
+  picks Podman or Docker and forwards your display, audio, GPU, Bluetooth
+  (D-Bus) and an ANT+ USB stick into the container. Each launch checks for
+  launcher and image updates automatically. This needs `ssh-keygen` (the
+  `openssh-client` package) to check their signatures. If you installed v0.2.2
+  or older, run the install command once more to get this.
 
 ## Usage
 
