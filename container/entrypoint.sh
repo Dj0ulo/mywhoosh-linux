@@ -76,12 +76,12 @@ fi
 # is a long time to ignore Ctrl-C.
 child=
 # Both run from the traps below, which shellcheck cannot follow.
-# shellcheck disable=SC2317
+# shellcheck disable=SC2317,SC2329
 cleanup() {
     trap - EXIT
     [ -x "$BLE" ] && "$BLE" stop
 }
-# shellcheck disable=SC2317
+# shellcheck disable=SC2317,SC2329
 on_signal() {
     say "interrupted"
     # As PID 1, -1 is every other process in the container: the updater, the
