@@ -20,6 +20,7 @@ set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
 HELPER="$DIR/blehelper.py"
 UPDATER="$DIR/mywhoosh-update.py"
+STORE_REGISTER="$DIR/register-store.py"
 PIDFILE="$DIR/blehelper.pid"
 LOG="${MYWHOOSH_SHIM_LOG:-$DIR/session.log}"
 PORT="${MYWHOOSH_BLE_PORT:-27019}"
@@ -27,7 +28,7 @@ ADAPTER="${MYWHOOSH_BLE_ADAPTER:-auto}"
 # The assemblies the game loads instead of WinRT live beside this script, and
 # the installer's MONO_PATH is what points mono here -- as a Windows path,
 # because that is how mono inside the prefix reads it.
-SHIM_DLLS="Windows.dll System.Runtime.WindowsRuntime.dll MyWhooshShim.dll"
+SHIM_DLLS="Windows.dll System.Runtime.WindowsRuntime.dll MyWhooshShim.dll MyWhooshStore.dll"
 MONO_DIR="Z:$DIR"
 # Where v0.1.0 copied them instead.  Only a prefix with wine-mono installed in
 # it ever probed that directory, so an install from then works only if that
@@ -180,6 +181,18 @@ update_game() {
         say "starting the installed game as it is" | tee -a "$LOG"
 }
 
+# MyWhoosh 6.4+ activates Windows.Services.Store.StoreContext at startup and
+# crashes when Wine has no such class.  ../storeshim's MyWhooshStore.dll is
+# one, and this points the prefix's registry at it -- every launch, because it
+# costs nothing when already done and a moved prefix needs the new path.
+register_store() {
+    if [ ! -f "$STORE_REGISTER" ]; then
+        say "no $STORE_REGISTER -- MyWhoosh 6.4 and later will crash at startup; reinstall" | tee -a "$LOG"
+        return
+    fi
+    python3 -I "$STORE_REGISTER" "$(dirname "$DIR")" "$DIR/MyWhooshStore.dll" 2>&1 | tee -a "$LOG"
+}
+
 notify() {
     # Through the host as well: the Flatpak runtime may have no notify-send,
     # and the manifest asks for no notification name on the session bus.
@@ -224,6 +237,7 @@ start)
     if port_open; then
         say "a helper is already listening on 127.0.0.1:$PORT -- leaving it alone"
         update_game
+        register_store
         exit 0
     fi
 
@@ -232,6 +246,7 @@ start)
     [ -f "$LOG" ] && mv -f "$LOG" "$LOG.prev" 2>/dev/null
     say "log: $LOG"
     update_game
+    register_store
 
     # Not a Bluetooth problem but a fatal one: without the shim the game dies
     # at its first Bluetooth call, with a TypeLoadException naming `Windows`.

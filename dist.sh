@@ -43,6 +43,7 @@ version="${tag:-$commit}"
 
 ./bleshim/build.sh
 ./exportshim/build.sh
+./storeshim/build.sh
 
 name="mywhoosh-bleshim-$version"
 stage="build/$name"
@@ -52,11 +53,13 @@ mkdir -p "$stage"
 cp -f bleshim/build/Windows.dll \
       bleshim/build/System.Runtime.WindowsRuntime.dll \
       exportshim/build/MyWhooshShim.dll \
+      storeshim/build/MyWhooshStore.dll \
+      storeshim/register-store.py \
       bleshim/blehelper.py \
       lutris/mywhoosh-ble.sh \
       lutris/mywhoosh-update.py \
       "$stage/"
-chmod +x "$stage/blehelper.py" "$stage/mywhoosh-ble.sh" "$stage/mywhoosh-update.py"
+chmod +x "$stage/blehelper.py" "$stage/mywhoosh-ble.sh" "$stage/mywhoosh-update.py" "$stage/register-store.py"
 
 mkdir -p build/cache
 downloader="build/cache/ms_store_download-$DOWNLOADER_COMMIT.py"
@@ -77,6 +80,7 @@ cp -f "$downloader" "$stage/ms_store_download.py"
     echo "date    $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "commit  $commit"
     echo "mcs     $(mcs --version | head -1)"
+    echo "cc      $(cat storeshim/build/toolchain)  (MyWhooshStore.dll, from storeshim/storecontext.c)"
     echo
     (cd "$stage" && sha256sum -- *)
 } > "build/$name.MANIFEST"
