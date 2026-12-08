@@ -10,12 +10,12 @@ cd "$(dirname "$0")"
 
 mkdir -p build
 
-mcs -target:library -out:build/Windows.dll Windows.cs
+mcs -warnaserror -target:library -out:build/Windows.dll Windows.cs
 
 # mcs refuses to name an assembly System.Runtime.WindowsRuntime (CS0281:
 # mscorlib grants that name friend access and we cannot sign with Microsoft's
 # key), so build it one character longer and shorten the name afterwards.
-mcs -target:library -out:build/System.Runtime.WindowsRuntimeX.dll \
+mcs -warnaserror -target:library -out:build/System.Runtime.WindowsRuntimeX.dll \
     -r:build/Windows.dll SystemRuntimeWindowsRuntime.cs
 mv -f build/System.Runtime.WindowsRuntimeX.dll build/System.Runtime.WindowsRuntime.dll
 ./rename_assembly.py build/System.Runtime.WindowsRuntime.dll System.Runtime.WindowsRuntime

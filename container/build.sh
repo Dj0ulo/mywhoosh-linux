@@ -18,7 +18,7 @@ if [ -n "$tag" ]; then
     version="$tag"
 else
     ../dist.sh >&2
-    archive=$(ls -t ../build/mywhoosh-bleshim-*.tar.gz | head -1)
+    archive=$(find ../build -maxdepth 1 -name 'mywhoosh-bleshim-*.tar.gz' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
     version=$(basename "$archive" .tar.gz)
     version="${version#mywhoosh-bleshim-}"
     cp "$archive" .

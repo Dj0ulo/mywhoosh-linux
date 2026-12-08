@@ -209,7 +209,7 @@ While working on the shim, `TestBle.cs` is a much faster loop than launching the
 game:
 
 ```sh
-mcs -out:build/TestBle.exe -r:build/Windows.dll TestBle.cs
+mcs -warnaserror -out:build/TestBle.exe -r:build/Windows.dll TestBle.cs
 mono build/TestBle.exe                                # radios, then a 10s scan
 mono build/TestBle.exe AA:BB:CC:DD:EE:FF              # connect, walk GATT, subscribe
 mono build/TestBle.exe AA:BB:CC:DD:EE:FF --control    # ... and take FTMS control

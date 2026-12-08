@@ -15,7 +15,8 @@ WINE="${WINE:-wine}"
 WINESERVER="${WINESERVER:-$(dirname "$(readlink -f "$(command -v "$WINE")")")/wineserver}"
 
 ./build.sh
-export WINEPREFIX="$(mktemp -d)"
+WINEPREFIX="$(mktemp -d)"
+export WINEPREFIX
 export WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml="
 trap '"$WINESERVER" -k 2>/dev/null; rm -rf "$WINEPREFIX"' EXIT
 

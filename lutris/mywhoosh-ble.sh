@@ -369,6 +369,10 @@ update_self() {
     # one, and the exec below never returns to it.  Out of the directory being
     # deleted first: the new `start` goes back into $DIR itself.
     cd / && rm -rf "$stage"
+    # execfail: a failed exec returns here to be logged instead of ending
+    # the script without a word.
+    shopt -s execfail
+    # shellcheck disable=SC2093  # execfail, just above
     MYWHOOSH_SHIM_UPDATED="$have" exec "$DIR/mywhoosh-ble.sh" start
     log "could not start $DIR/mywhoosh-ble.sh"
 }
@@ -456,6 +460,7 @@ start)
         exit 0
     fi
 
+    # shellcheck disable=SC2086  # HOST_BG is a command prefix, or nothing
     setsid nohup $HOST_BG python3 "$HELPER" -v --port "$PORT" --adapter "$ADAPTER" \
         >> "$LOG" 2>&1 < /dev/null &
     echo $! > "$PIDFILE"

@@ -4,6 +4,9 @@
 # What this cannot check: anything under the prefix's wine-mono (winetest.sh),
 # the game itself, or a real sensor.  A green run means it builds and the fake
 # walks hold on the host's mono -- still test in the prefix.
+#
+# Warnings fail the run: compilers (-Werror, -warnaserror), Python
+# (-W error) and shellcheck at its default severity.
 name: ci
 
 on:
@@ -24,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The system python3, not setup-python: dbus-python and PyGObject come
       # from apt and only import into the interpreter they were built for.
@@ -36,8 +39,8 @@ jobs:
 
       - name: Python unit tests
         run: |
-          python3 -m unittest discover -s bleshim/tests -v
-          python3 -m unittest discover -s patch/tests -v
+          python3 -W error -m unittest discover -s bleshim/tests -v
+          python3 -W error -m unittest discover -s patch/tests -v
 
       # The coverage check needs the game's WindowsConnectivity.dll; the newest
       # one committed as a fixture stands in for it.  Any member the game
@@ -62,15 +65,18 @@ jobs:
       - name: Build storeshim
         run: storeshim/build.sh
 
+      - name: Build antbridge
+        run: antbridge/build.sh
+
       - name: bleshim regression (host mono, fake helper)
         working-directory: bleshim
         run: |
-          mcs -out:build/TestBle.exe -r:build/Windows.dll TestBle.cs
+          mcs -warnaserror -out:build/TestBle.exe -r:build/Windows.dll TestBle.cs
           ./regression.sh --stub
           ./regression.sh --stub --slow-radios
           ./regression.sh --thin
 
-      # Errors only: the warnings left are deliberate or harmless, and a check
-      # that is red from day one gets ignored.
+      # Every severity, down to style.  A finding that is deliberate gets a
+      # `# shellcheck disable=` with its reason, next to the line.
       - name: shellcheck
-        run: git ls-files -z '*.sh' container/mywhoosh | xargs -0 shellcheck -S error
+        run: git ls-files -z '*.sh' container/mywhoosh | xargs -0 shellcheck

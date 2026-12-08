@@ -267,6 +267,22 @@ static class TestBle
         return condition();
     }
 
+    /// Wait for the shim's background work to drain before returning from
+    /// Main.  Dispose hands the helper's disconnect to a pool thread and
+    /// returns; exit while it is still out and mono aborts that thread
+    /// ("abort_threads: Failed aborting"), which the shim then logs as a
+    /// failed operation.  The game never exits that soon after a disconnect.
+    static void Settle()
+    {
+        WaitUntil(delegate
+        {
+            int idle, io, max;
+            ThreadPool.GetAvailableThreads(out idle, out io);
+            ThreadPool.GetMaxThreads(out max, out io);
+            return idle == max;
+        }, 5000);
+    }
+
     static string FindScript(string name)
     {
         string baseDir = null;
@@ -387,6 +403,7 @@ static class TestBle
             Check(services.Status == GattCommunicationStatus.Success && services.Services.Count >= 1,
                   "GATT walk works (" + services.Services.Count + " service(s))");
             dev.Dispose();
+            Settle();
         }
 
         Check(stubFails == 0, stubFails == 0 ? "all assertions held" : stubFails + " assertion(s) failed");
@@ -560,6 +577,7 @@ static class TestBle
         dev.add_ConnectionStatusChanged((d, o) => { if (d.ConnectionStatus == BluetoothConnectionStatus.Disconnected) gone.Hit(d, o); });
         dev.Dispose();
         Check(WaitUntil(() => gone.Value >= 1, 5000), "disconnection event reached the game's handler");
+        Settle();
 
         Check(stubFails == 0, stubFails == 0 ? "all assertions held" : stubFails + " assertion(s) failed");
         return stubFails == 0 ? 0 : 1;

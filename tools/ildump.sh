@@ -13,10 +13,10 @@ GAME_LIBS="${GAME_LIBS:-$HOME/Games/mywhoosh/drive_c/MyWhoosh/MyWhoosh/Binaries/
 export WINEPREFIX="${WINEPREFIX:-$HOME/Games/mywhoosh}"
 # Lutris' own Wine, since that is what created the prefix; any Wine that runs
 # the game will do.
-WINE="${WINE:-$(ls -d "$HOME"/.local/share/lutris/runners/wine/*/bin/wine 2>/dev/null | tail -1)}"
+WINE="${WINE:-$(find -L "$HOME/.local/share/lutris/runners/wine" -mindepth 3 -maxdepth 3 -path '*/bin/wine' 2>/dev/null | sort | tail -1)}"
 [ -x "$WINE" ] || WINE=wine
 
-[ -f ILDump.exe ] || mcs -out:ILDump.exe ILDump.cs
+[ -f ILDump.exe ] || mcs -warnaserror -out:ILDump.exe ILDump.cs
 cp -f "$GAME_LIBS/WindowsConnectivity.dll" .
 
 WINEDEBUG=-all "$WINE" ILDump.exe WindowsConnectivity.dll "$@" 2>/dev/null

@@ -21,7 +21,7 @@ export WINEPREFIX="${WINEPREFIX:-$HOME/Games/mywhoosh}"
 GAME="${GAME:-$WINEPREFIX/drive_c/MyWhoosh/MyWhoosh.exe}"
 # Lutris' own Wine, since that is what created the prefix; any Wine that runs
 # the game will do.
-WINE="${WINE:-$(ls -d "$HOME"/.local/share/lutris/runners/wine/*/bin/wine 2>/dev/null | tail -1)}"
+WINE="${WINE:-$(find -L "$HOME/.local/share/lutris/runners/wine" -mindepth 3 -maxdepth 3 -path '*/bin/wine' 2>/dev/null | sort | tail -1)}"
 [ -x "$WINE" ] || WINE=wine
 
 LOG="${MYWHOOSH_SHIM_LOG:-/tmp/bleshim-$(date +%H%M%S).log}"
