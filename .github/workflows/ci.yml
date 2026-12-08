@@ -37,9 +37,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             python3-dbus python3-gi mono-devel gcc-mingw-w64-x86-64 shellcheck
 
+      # One exception to -W error: PyGObject's own GLib overrides touch a
+      # deprecated name while `from gi.repository import GLib` runs.
       - name: Python unit tests
         run: |
-          python3 -W error -m unittest discover -s bleshim/tests -v
+          python3 -W error \
+              -W 'ignore:GLib.unix_signal_add_full is deprecated:DeprecationWarning' \
+              -m unittest discover -s bleshim/tests -v
           python3 -W error -m unittest discover -s patch/tests -v
 
       # The coverage check needs the game's WindowsConnectivity.dll; the newest
