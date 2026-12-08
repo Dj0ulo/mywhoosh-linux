@@ -2,7 +2,8 @@
 # The Linux half of the Bluetooth stack, as Lutris drives it.
 #
 #   mywhoosh-ble.sh check     once, at the end of the install
-#   mywhoosh-ble.sh start     Lutris' pre-launch script: updates the game,
+#   mywhoosh-ble.sh start     Lutris' pre-launch script: updates this
+#                             directory to the latest release, then the game,
 #                             then starts the helper
 #   mywhoosh-ble.sh stop      Lutris' post-exit script
 #
@@ -34,6 +35,13 @@ MONO_DIR="Z:$DIR"
 # it ever probed that directory, so an install from then works only if that
 # tree is real -- which is what shim_reachable asks.
 MONO_TREE="$(dirname "$DIR")/drive_c/windows/mono/mono-2.0/lib"
+# Where releases come from, and the key they are signed with.  The key is the
+# one in this directory -- the installed release's -- so a new release is
+# trusted only if the one already here vouches for it.
+REPO_URL="${MYWHOOSH_REPO_URL:-https://github.com/Dj0ulo/mywhoosh-linux}"
+SIGNERS="$DIR/allowed_signers"
+SIGNER=mywhoosh-release
+SIG_NAMESPACE=mywhoosh-linux
 
 # ------------------------------------------------------------ the Flatpak case
 # Lutris is very often a Flatpak, and its sandbox is no place to reach Bluetooth
@@ -195,6 +203,118 @@ register_store() {
     python3 -I "$STORE_REGISTER" "$(dirname "$DIR")" "$DIR/MyWhooshStore.dll" 2>&1 | tee -a "$LOG"
 }
 
+# ------------------------------------------------------- updating this directory
+# Everything here -- the shim, the helper, this script, the game updater -- is
+# one release archive, and so is updated as one: at launch, before the helper
+# starts and before mono has loaded anything, while nothing here is open.
+#
+#   - the latest release is what github.com/.../releases/latest redirects to:
+#     one HEAD request, no API, no token, no rate limit worth the name;
+#   - only a newer v-tag than MANIFEST's replaces it: a local build (debug.sh,
+#     named after its commit) is left alone, and a deleted release is never a
+#     downgrade;
+#   - the archive must carry a signature from the key in *this* directory, and
+#     match its own MANIFEST's hashes;
+#   - it is unpacked beside this directory, on the same filesystem, and swapped
+#     in by two renames, so there is never half a release.  The logs move over.
+#   - then the new release's own `start` runs, in place of the rest of this one.
+#
+# What does not live here is not updated: the installer's own settings
+# (MONO_PATH, the pre-launch hooks, the runner) change only with a reinstall.
+# Any failure leaves the installed release as it was, and the launch goes on.
+installed_version() { sed -n 's/^version  *//p' "$DIR/MANIFEST" 2>/dev/null | head -1; }
+
+# Is release tag $1 newer than $2?
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
+
+latest_release() {
+    local url
+    url=$($HOST curl -fsSIL -o /dev/null -w '%{url_effective}' \
+          --connect-timeout 5 --max-time 15 "$REPO_URL/releases/latest" 2>/dev/null) || return 1
+    case "$url" in */releases/tag/v[0-9]*) echo "${url##*/}" ;; *) return 1 ;; esac
+}
+
+log() { say "$*" | tee -a "$LOG"; }
+
+update_self() {
+    case "${MYWHOOSH_SELF_UPDATE:-1}" in
+    0|no|false|off)
+        log "Bluetooth stack updates are off (MYWHOOSH_SELF_UPDATE=$MYWHOOSH_SELF_UPDATE)"
+        return ;;
+    esac
+    local have latest name stage f
+    have=$(installed_version)
+    case "$have" in
+    v[0-9]*) ;;
+    *) log "Bluetooth stack ${have:-of unknown version} is not a release -- not updating it"; return ;;
+    esac
+    if [ ! -f "$SIGNERS" ]; then
+        log "no release key in $DIR -- reinstall to get updates"
+        return
+    fi
+    # Under Flatpak these run on the host, like the helper: the sandbox may
+    # have neither, and the paths here are valid on both sides.
+    for f in curl ssh-keygen; do
+        if ! $HOST sh -c "command -v $f" >/dev/null 2>&1; then
+            log "no $f on this machine -- cannot update the Bluetooth stack ($have)"
+            return
+        fi
+    done
+    if ! latest=$(latest_release); then
+        log "could not reach GitHub -- keeping the Bluetooth stack at $have"
+        return
+    fi
+    newer "$latest" "$have" || return 0
+
+    log "updating the Bluetooth stack: $have -> $latest"
+    name="mywhoosh-bleshim-$latest"
+    stage="$(dirname "$DIR")/.$(basename "$DIR").update"
+    rm -rf "$stage"
+    mkdir -p "$stage/new" || { log "cannot write $stage -- keeping $have"; return; }
+    fail() { log "$1 -- keeping $have"; rm -rf "$stage"; }
+
+    for f in "$name.tar.gz" "$name.tar.gz.sig"; do
+        $HOST curl -fsSL --connect-timeout 5 --max-time 300 -o "$stage/$f" \
+            "$REPO_URL/releases/download/$latest/$f" || { fail "could not download $f"; return; }
+    done
+    $HOST ssh-keygen -Y verify -f "$SIGNERS" -I "$SIGNER" -n "$SIG_NAMESPACE" \
+        -s "$stage/$name.tar.gz.sig" < "$stage/$name.tar.gz" >> "$LOG" 2>&1 ||
+        { fail "$name.tar.gz is not signed by the release key"; return; }
+    tar -xzf "$stage/$name.tar.gz" -C "$stage/new" --strip-components=1 2>> "$LOG" ||
+        { fail "could not unpack $name.tar.gz"; return; }
+    [ "$(sed -n 's/^version  *//p' "$stage/new/MANIFEST" 2>/dev/null)" = "$latest" ] ||
+        { fail "$name.tar.gz holds no $latest"; return; }
+    (cd "$stage/new" && grep -E '^[0-9a-f]{64}  ' MANIFEST | sha256sum -c --quiet --strict) >> "$LOG" 2>&1 ||
+        { fail "$name.tar.gz does not match its MANIFEST"; return; }
+    [ -x "$stage/new/mywhoosh-ble.sh" ] || { fail "$name.tar.gz has no mywhoosh-ble.sh"; return; }
+
+    # The swap.  Between the two renames there is no $DIR -- and no pre-launch
+    # script for Lutris to run -- for as long as one rename takes.
+    sync
+    if ! mv -T "$DIR" "$stage/old"; then
+        fail "could not move $DIR aside"; return
+    fi
+    if ! mv -T "$stage/new" "$DIR"; then
+        # $stage/old is the only copy of the installed release: it is not
+        # fail's to delete unless it is back where it belongs.
+        if mv -T "$stage/old" "$DIR"; then
+            fail "could not move $latest into place"
+        else
+            log "could not move $latest into place, nor $have back -- it is in $stage/old; move it to $DIR"
+        fi
+        return
+    fi
+    for f in session.log session.log.prev; do
+        [ -f "$stage/old/$f" ] && mv -f "$stage/old/$f" "$DIR/$f"
+    done
+    # This script's own file goes with the rest; bash keeps reading the open
+    # one, and the exec below never returns to it.  Out of the directory being
+    # deleted first: the new `start` goes back into $DIR itself.
+    cd / && rm -rf "$stage"
+    MYWHOOSH_SHIM_UPDATED="$have" exec "$DIR/mywhoosh-ble.sh" start
+    log "could not start $DIR/mywhoosh-ble.sh"
+}
+
 notify() {
     # Through the host as well: the Flatpak runtime may have no notify-send,
     # and the manifest asks for no notification name on the session bus.
@@ -236,6 +356,8 @@ start)
     # Rotate before starting, but only if we are the ones starting: a helper
     # already running holds the old file open, and renaming it underneath would
     # send the rest of its output to a file named .prev.
+    # Not the Bluetooth stack either: that helper is one of its builds, and
+    # very likely talking to a game that loaded another.
     if port_open; then
         say "a helper is already listening on 127.0.0.1:$PORT -- leaving it alone"
         update_game
@@ -243,10 +365,18 @@ start)
         exit 0
     fi
 
-    # One log per run, with the previous one kept: the interesting failures
-    # (a sensor that never appears) are read after quitting the game.
-    [ -f "$LOG" ] && mv -f "$LOG" "$LOG.prev" 2>/dev/null
-    say "log: $LOG"
+    if [ -n "${MYWHOOSH_SHIM_UPDATED:-}" ]; then
+        # The previous release's `start` has rotated the log, updated this
+        # directory and handed over.
+        log "updated the Bluetooth stack: $MYWHOOSH_SHIM_UPDATED -> $(installed_version)"
+        unset MYWHOOSH_SHIM_UPDATED
+    else
+        # One log per run, with the previous one kept: the interesting failures
+        # (a sensor that never appears) are read after quitting the game.
+        [ -f "$LOG" ] && mv -f "$LOG" "$LOG.prev" 2>/dev/null
+        say "log: $LOG"
+        update_self
+    fi
     update_game
     register_store
 

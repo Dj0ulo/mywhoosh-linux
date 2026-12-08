@@ -34,9 +34,8 @@ mywhoosh --hd
 ```
 
 The first launch downloads the game automatically, and each launch checks for
-game updates (the patch itself is not updated automatically yet). See
-[`container/README.md`](container/README.md) for what is included and how to
-tweak the install or launch options.
+game and launcher updates. See [`container/README.md`](container/README.md) for
+what is included and how to tweak the install or launch options.
 
 ### Option 2: Lutris
 
@@ -58,9 +57,8 @@ lutris -i https://github.com/Dj0ulo/mywhoosh-linux/releases/latest/download/mywh
 lutris -i https://github.com/Dj0ulo/mywhoosh-linux/releases/latest/download/mywhoosh-hd.yml
 ```
 
-Once installed, launch MyWhoosh from Lutris like any other game. Game updates
-are downloaded automatically when you start it (the patch itself is not updated
-automatically yet).
+Once installed, launch MyWhoosh from Lutris like any other game. Game and patch
+updates are downloaded automatically when you start it.
 
 ## Connecting Your Sensors
 

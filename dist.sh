@@ -18,6 +18,12 @@
 DOWNLOADER_COMMIT=4dbdee1ed08e3c24ff34a41fa92f3407188a24ad
 DOWNLOADER_SHA256=01a524cdc2bd48863da4f86eb9eebb2b9f0f061eef32ef9f983d2ac92b63a7b9
 #
+# Releases are signed, because installs update themselves to the latest one at
+# launch (lutris/mywhoosh-ble.sh, container/mywhoosh) and check it against the
+# key in allowed_signers first.  The private half signs here:
+#
+#   MYWHOOSH_RELEASE_KEY  default ~/.ssh/mywhoosh-release
+#
 # Env overrides: GAME_LIBS (passed through to bleshim/build.sh, which checks the
 # shim's surface against the game's own metadata -- worth setting, since a
 # missing member is a MissingMethodException in the middle of a ride).
@@ -41,6 +47,20 @@ commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 git diff --quiet 2>/dev/null || commit="$commit+dirty"
 version="${tag:-$commit}"
 
+# The launcher carries the public key itself (it is one file on the user's
+# machine), so the two copies must agree: a launcher with another key would
+# refuse every update after it.
+signers="$(cat allowed_signers)"
+if ! grep -qxF "release_signers='$signers'" container/mywhoosh; then
+    echo "container/mywhoosh's release_signers is not allowed_signers' line" >&2
+    exit 1
+fi
+key="${MYWHOOSH_RELEASE_KEY:-$HOME/.ssh/mywhoosh-release}"
+if [ -n "$tag" ] && [ ! -f "$key" ]; then
+    echo "no release signing key at $key (set MYWHOOSH_RELEASE_KEY)" >&2
+    exit 1
+fi
+
 ./bleshim/build.sh
 ./exportshim/build.sh
 ./storeshim/build.sh
@@ -58,6 +78,7 @@ cp -f bleshim/build/Windows.dll \
       bleshim/blehelper.py \
       lutris/mywhoosh-ble.sh \
       lutris/mywhoosh-update.py \
+      allowed_signers \
       "$stage/"
 chmod +x "$stage/blehelper.py" "$stage/mywhoosh-ble.sh" "$stage/mywhoosh-update.py" "$stage/register-store.py"
 
@@ -134,11 +155,25 @@ if [ -z "$(git branch -r --contains "$head")" ]; then
     exit 1
 fi
 
+# Signed with ssh-keygen, which every machine with OpenSSH can verify -- unlike
+# minisign or signify, nothing to install.  Each signature is checked against
+# allowed_signers before upload: a wrong key here would strand every install.
+sign() {
+    rm -f "$1.sig"
+    ssh-keygen -q -Y sign -f "$key" -n mywhoosh-linux "$1"
+    ssh-keygen -Y verify -f allowed_signers -I mywhoosh-release -n mywhoosh-linux \
+        -s "$1.sig" < "$1" >/dev/null
+}
+launcher="build/mywhoosh"
+cp -f container/mywhoosh "$launcher"
+sign "$archive"
+sign "$launcher"
+
 gh release create "$tag" \
     --target "$head" \
     --title "$tag" \
     --notes "$(printf 'Run it in a container:\n\n    curl -fsSL https://github.com/Dj0ulo/mywhoosh-linux/releases/download/%s/install.sh | sh\n\nor install it with Lutris:\n\n    lutris -i https://github.com/Dj0ulo/mywhoosh-linux/releases/download/%s/mywhoosh.yml\n' "$tag" "$tag")" \
-    "$archive" lutris/mywhoosh.yml lutris/mywhoosh-hd.yml container/mywhoosh container/install.sh
+    "$archive" "$archive.sig" lutris/mywhoosh.yml lutris/mywhoosh-hd.yml "$launcher" "$launcher.sig" container/install.sh
 
 echo
 echo "released $tag"

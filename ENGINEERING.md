@@ -36,7 +36,8 @@ Rather than patching the game, this repository supplies the missing piece:
 | [`winmd/`](winmd/README.md) | Declaration-only WinRT stubs needed just to start the game (the "Bluetooth off" fallback) and metadata inspection scripts |
 | [`tools/`](tools/README.md) | Small tools for inspecting the game's IL and metadata |
 | [`patch/`](patch/README.md) | Older launch-only binary patch approach, kept for reference and no longer installed |
-| `dist.sh` | Builds and packs the release archive (`mywhoosh-bleshim-<tag>.tar.gz`) and publishes GitHub releases |
+| `dist.sh` | Builds and packs the release archive (`mywhoosh-bleshim-<tag>.tar.gz`) and publishes GitHub releases, signed |
+| `allowed_signers` | The public key releases are signed with; installs accept updates signed by it |
 
 Each directory has a `README.md` for orientation. `bleshim/`, `exportshim/`,
 and `container/` also have their own `ENGINEERING.md` with deep technical

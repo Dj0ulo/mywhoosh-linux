@@ -47,6 +47,10 @@ export USER=mywhoosh LOGNAME=mywhoosh
 # What the Lutris installers put in the game's environment (lutris/*.yml).
 export MYWHOOSH_SHIM_LOG="${MYWHOOSH_SHIM_LOG:-$SHIM/session.log}"
 export MONO_PATH="Z:$SHIM"
+# The image decides the shim (it is copied in below at every launch), and the
+# launcher on the host is what moves to a newer image -- so mywhoosh-ble.sh
+# must not update the volume's copy itself.
+export MYWHOOSH_SELF_UPDATE=0
 
 [ -w "$DATA" ] || die "$DATA is not writable by uid $(id -u) -- the volume was created by another user; remove it and launch again"
 # Made here, not by wineboot: Wine creates a prefix only inside a directory
