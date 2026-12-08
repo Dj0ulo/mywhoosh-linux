@@ -23,7 +23,7 @@ esac
 
 ./dist.sh
 # dist.sh names the archive after the commit; the installer wants one name.
-archive="$(ls -t build/mywhoosh-bleshim-*.tar.gz | grep -v -- '-debug\.tar\.gz$' | head -1)"
+archive="$(find build -maxdepth 1 -name 'mywhoosh-bleshim-*.tar.gz' ! -name '*-debug.tar.gz' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)"
 cp -f "$archive" build/mywhoosh-bleshim-debug.tar.gz
 echo "installing $archive"
 

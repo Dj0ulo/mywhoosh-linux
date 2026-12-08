@@ -8,7 +8,7 @@
 # Needs socat.  Uses a throwaway prefix unless WINEPREFIX is set; the game's
 # own prefix is never touched.
 set -u
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 ./build.sh >/dev/null || exit 1
 command -v socat >/dev/null || { echo "test.sh needs socat" >&2; exit 1; }
 

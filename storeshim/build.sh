@@ -17,11 +17,11 @@ set -e
 cd "$(dirname "$0")"
 mkdir -p build
 
-CFLAGS="-O2 -Wall -Werror -Wno-unused-parameter -ffreestanding -fno-builtin -fno-stack-protector -mno-stack-arg-probe"
+CFLAGS=(-O2 -Wall -Werror -Wno-unused-parameter -ffreestanding -fno-builtin -fno-stack-protector -mno-stack-arg-probe)
 
 defs() {   # write build/<dll>.def for every imported DLL
     for dll in kernel32 combase; do
-        macro=$(echo "$dll" | tr a-z A-Z)
+        macro=$(echo "$dll" | tr '[:lower:]' '[:upper:]')
         {
             echo "LIBRARY $dll.dll"
             echo "EXPORTS"
@@ -35,10 +35,10 @@ if command -v clang >/dev/null && command -v lld-link >/dev/null && command -v l
     for dll in kernel32 combase; do
         llvm-dlltool -m i386:x86-64 -d "build/$dll.def" -l "build/$dll.lib"
     done
-    clang --target=x86_64-pc-windows-msvc $CFLAGS -c storecontext.c -o build/storecontext.obj
+    clang --target=x86_64-pc-windows-msvc "${CFLAGS[@]}" -c storecontext.c -o build/storecontext.obj
     lld-link /dll /nodefaultlib /entry:DllMain /out:build/MyWhooshStore.dll \
              build/storecontext.obj build/kernel32.lib build/combase.lib
-    clang --target=x86_64-pc-windows-msvc $CFLAGS -c test.c -o build/test.obj
+    clang --target=x86_64-pc-windows-msvc "${CFLAGS[@]}" -c test.c -o build/test.obj
     lld-link /subsystem:console /nodefaultlib /entry:entry /out:build/storetest.exe \
              build/test.obj build/kernel32.lib build/combase.lib
     clang --version | head -1 > build/toolchain
@@ -47,9 +47,9 @@ elif command -v x86_64-w64-mingw32-gcc >/dev/null && command -v x86_64-w64-mingw
     for dll in kernel32 combase; do
         x86_64-w64-mingw32-dlltool -d "build/$dll.def" -l "build/lib$dll.a"
     done
-    x86_64-w64-mingw32-gcc $CFLAGS -nostdlib -shared -s -Wl,--entry,DllMain \
+    x86_64-w64-mingw32-gcc "${CFLAGS[@]}" -nostdlib -shared -s -Wl,--entry,DllMain \
         -o build/MyWhooshStore.dll storecontext.c build/libkernel32.a build/libcombase.a
-    x86_64-w64-mingw32-gcc $CFLAGS -nostdlib -Wl,--entry,entry -Wl,--subsystem,console \
+    x86_64-w64-mingw32-gcc "${CFLAGS[@]}" -nostdlib -Wl,--entry,entry -Wl,--subsystem,console \
         -o build/storetest.exe test.c build/libkernel32.a build/libcombase.a
     echo "x86_64-w64-mingw32-gcc $(x86_64-w64-mingw32-gcc -dumpversion)" > build/toolchain
 else

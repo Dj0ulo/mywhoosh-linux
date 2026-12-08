@@ -19,7 +19,7 @@
 #
 # Needs socat and MinGW-w64 or clang + lld (../antbridge/build.sh).
 set -u
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 image="${1:?usage: $0 <image>}"
 command -v socat >/dev/null || { echo "test-ant.sh needs socat" >&2; exit 1; }
 ../antbridge/build.sh >/dev/null || exit 1
@@ -52,11 +52,11 @@ tool=${cmd[0]}
 
 for i in "${!cmd[@]}"; do
     case "${cmd[$i]}" in
-    mywhoosh-standard:/data) cmd[$i]="$volume:/data" ;;
-    mywhoosh-standard)       cmd[$i]="$volume" ;;
+    mywhoosh-standard:/data) cmd[i]="$volume:/data" ;;
+    mywhoosh-standard)       cmd[i]="$volume" ;;
     *:/dev/serial/by-id/*)
-        echo "launcher: ${cmd[$i-1]} ${cmd[$i]}"
-        [ "$tool" = docker ] && [ "${cmd[$i-1]}" = --device ] && cmd[$i-1]=-v ;;
+        echo "launcher: ${cmd[i-1]} ${cmd[$i]}"
+        [ "$tool" = docker ] && [ "${cmd[i-1]}" = --device ] && cmd[i-1]=-v ;;
     esac
 done
 printf '%s\n' "${cmd[@]}" | grep -q '/dev/serial/by-id/' ||
@@ -64,7 +64,9 @@ printf '%s\n' "${cmd[@]}" | grep -q '/dev/serial/by-id/' ||
 "$tool" volume rm -f "$volume" >/dev/null 2>&1
 
 # shell mode skips the launch's own steps, so this does the two the probe
-# needs: the shim directory from the image, and a prefix.
+# needs: the shim directory from the image, and a prefix.  Single-quoted: it
+# expands in the container, not here.
+# shellcheck disable=SC2016
 "${cmd[@]}" -c '
 set -o pipefail
 echo "WINEPATH=$WINEPATH"

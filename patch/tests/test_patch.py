@@ -10,7 +10,9 @@ That is exactly what the by-name lookup is meant to survive, so we assert the
 patch lands on the right method in both.
 """
 
+import contextlib
 import glob
+import io
 import os
 import sys
 import tempfile
@@ -29,6 +31,14 @@ from patch_windows_connectivity_dll import (  # noqa: E402
 )
 
 FIXTURES = sorted(glob.glob(os.path.join(HERE, "fixtures", "*.dll")))
+
+
+def patch(path):
+    """Run the patcher with its console output captured: (status, output)."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        status = patch_windows_connectivity_dll(path)
+    return status, out.getvalue()
 
 
 class TestFindAndPatch(unittest.TestCase):
@@ -55,7 +65,9 @@ class TestFindAndPatch(unittest.TestCase):
                     path = tmp.name
                 try:
                     # First patch succeeds and writes ldc.i4.1; ret at the body.
-                    self.assertEqual(patch_windows_connectivity_dll(path), 0)
+                    status, out = patch(path)
+                    self.assertEqual(status, 0)
+                    self.assertIn("Patched", out)
                     with open(path, "rb") as f:
                         data = f.read()
                     asm = Assembly(data)
@@ -64,7 +76,9 @@ class TestFindAndPatch(unittest.TestCase):
                     self.assertEqual(data[off:off + len(PATCHED)], PATCHED)
 
                     # Re-running is a no-op and still succeeds.
-                    self.assertEqual(patch_windows_connectivity_dll(path), 0)
+                    status, out = patch(path)
+                    self.assertEqual(status, 0)
+                    self.assertIn("Already patched", out)
                     with open(path, "rb") as f:
                         self.assertEqual(f.read(), data, "second patch changed bytes")
                 finally:
@@ -76,7 +90,9 @@ class TestFindAndPatch(unittest.TestCase):
             tmp.write(b"MZ" + b"\x00" * 4096)  # looks like DOS, no valid PE
             path = tmp.name
         try:
-            self.assertEqual(patch_windows_connectivity_dll(path), 1)
+            status, out = patch(path)
+            self.assertEqual(status, 1)
+            self.assertIn("skipping patch", out)
         finally:
             os.unlink(path)
 
