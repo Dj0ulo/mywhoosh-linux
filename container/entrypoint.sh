@@ -51,6 +51,8 @@ export MONO_PATH="Z:$SHIM"
 # launcher on the host is what moves to a newer image -- so mywhoosh-ble.sh
 # must not update the volume's copy itself.
 export MYWHOOSH_SELF_UPDATE=0
+# The game's ANT_DLL finds the ANT+ bridge (libusb0.dll) on the Windows PATH.
+export WINEPATH="Z:$SHIM${WINEPATH:+;$WINEPATH}"
 
 [ -w "$DATA" ] || die "$DATA is not writable by uid $(id -u) -- the volume was created by another user; remove it and launch again"
 # Made here, not by wineboot: Wine creates a prefix only inside a directory

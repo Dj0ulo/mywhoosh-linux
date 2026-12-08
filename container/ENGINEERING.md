@@ -117,6 +117,7 @@ next launch. `MYWHOOSH_AUTO_UPDATE=0` skips updates, not the first install.
 | X11 | `/tmp/.X11-unix`, `DISPLAY`, the Xauthority file, `--hostname` | the same |
 | Wayland (no X11, or `MYWHOOSH_WAYLAND=1`) | the socket, `WAYLAND_DISPLAY` | the same |
 | sound | `$XDG_RUNTIME_DIR/pulse` (PulseAudio, or PipeWire's pipewire-pulse) | the same |
+| ANT+ stick, if plugged in at launch | `--device <tty>:/dev/serial/by-id/<name>` | the same, and `--group-add <dialout>` |
 | passed through | `MYWHOOSH_AUTO_UPDATE`, `MYWHOOSH_BLE_ADAPTER` | the same |
 
 **The user.** The container runs as you. BlueZ authorises by uid; the display
@@ -131,8 +132,25 @@ but not for the rest.
 call, `Hello` included. The container is otherwise as confined as any: default
 capabilities and seccomp, not privileged.
 
+**The ANT+ stick.** The bridge (`antbridge/`) opens the stick by its udev name,
+`Z:\dev\serial\by-id\*Dynastream*`, and the container has no udev links, so
+the launcher passes the tty under that name. podman binds the host's node, so
+access is the host's: the uaccess ACL from `TROUBLESHOOTING.md`'s udev rule
+(the host's `dialout` group is not mapped into a rootless container). docker
+makes a node of its own with the host's owner and mode, `root:dialout 0660`, so
+`--group-add` of that group opens it without the rule. A stick plugged in after
+launch is not seen until the next one. The entrypoint puts the shim directory
+on `WINEPATH`, as the Lutris installers do.
+
+`test-ant.sh <image>` checks all of this without a stick. A pty pair stands in
+for the stick, the launcher builds the command, and `antbridge`'s probe runs in
+the image. Passed under docker 29 and podman 4.9 (rootless). Under docker the
+fake stick is bind-mounted rather than passed with `--device`, because docker
+makes its own device node and a pty opens only through its own devpts (`EIO`).
+So docker `--device` with a real stick is untested.
+
 **Not needed:** `--privileged`, `--net=host`, extra capabilities, host groups
-(beyond docker's GPU nodes), D-Bus policy files. The helper and the shim meet on
+(beyond docker's GPU and ANT+ nodes), D-Bus policy files. The helper and the shim meet on
 `127.0.0.1:27019` inside the container's own network namespace, so a helper on
 the host does not collide with it.
 

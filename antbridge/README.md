@@ -53,6 +53,12 @@ in for the stick, in a throwaway prefix. It calls the library the way
 a read still in flight and contexts freed after it, and every entry point with
 the NULL arguments that must not crash the game.
 
+`../container/test-ant.sh <image>` runs `antprobe.exe` (`probe.c`) in the
+container image instead, with a pty pair as the stick again. It checks what the
+container adds: the launcher passing the stick in under `/dev/serial/by-id`,
+the image's DLL loading through the entrypoint's `WINEPATH`, the bridge's own
+by-id search, and bytes both ways.
+
 ## Installing
 
 `dist.sh` puts the DLL in the release archive. The installers then unpack it

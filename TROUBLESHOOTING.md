@@ -135,6 +135,10 @@ sudo udevadm control --reload
 Unplug the stick and plug it back in. `getfacl /dev/ttyUSB0` should now list
 your user.
 
+In the container install, plug the stick in before launching `mywhoosh`: the
+launcher passes in only a stick that is there at launch. Under docker the rule
+is not needed; under podman it is.
+
 If ANT+ stays grey in the game, look for `[antbridge]` lines in `session.log`.
 `cannot open the ANT stick, Windows error 5` means the rule is not in effect
 yet. No `[antbridge]` line at all means the game never found the stick: check

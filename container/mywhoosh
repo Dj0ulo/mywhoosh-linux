@@ -21,6 +21,7 @@
 #   MYWHOOSH_WAYLAND=1          Wine's native Wayland driver instead of XWayland
 #   MYWHOOSH_NVIDIA=0           launch even when an NVIDIA card is out of reach
 #   MYWHOOSH_CONTAINER_ARGS     extra arguments for `run`, split on spaces
+#   MYWHOOSH_TEST_BY_ID         test-ant.sh's fake /dev/serial/by-id
 set -u
 
 # The image this launcher was released with.  `dist.sh --release` bumps this
@@ -197,6 +198,24 @@ if [ -S "$bus" ]; then
 else
     warn "no D-Bus system bus at $bus -- the game will start, with Bluetooth off"
 fi
+# ----------------------------------------------------------------- ANT+ stick
+# The ANT+ bridge opens the stick as Z:\dev\serial\by-id\*Dynastream*, so it is
+# passed in under that same name: udev's by-id links are not in the container.
+# Only a stick plugged in now; one plugged in later needs a relaunch.  podman
+# binds the host's node, uaccess ACL included (TROUBLESHOOTING.md's udev rule);
+# docker makes its own, root:dialout 0660 as on the host, so it also gets the
+# node's group, as /dev/dri does.
+# MYWHOOSH_TEST_BY_ID: where to look instead of /dev/serial/by-id, which only
+# udev may write -- test-ant.sh's fake stick.
+for stick in "${MYWHOOSH_TEST_BY_ID:-/dev/serial/by-id}"/*Dynastream*; do
+    [ -e "$stick" ] || continue
+    node=$(readlink -f "$stick")
+    args+=(--device "$node:/dev/serial/by-id/${stick##*/}")
+    if [ "$tool" = docker ]; then
+        g=$(stat -c %g "$node")
+        [ "$g" != 0 ] && args+=(--group-add "$g")
+    fi
+done
 for v in MYWHOOSH_AUTO_UPDATE MYWHOOSH_BLE_ADAPTER; do
     [ -n "${!v:-}" ] && args+=(-e "$v=${!v}")
 done
