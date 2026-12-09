@@ -154,11 +154,18 @@ fetched.
 
 The index has to be made by someone who has the new package:
 `python3 msixdelta.py index <package>.msix` writes `<package>.msix.idx`.
-`--delta-index SRC` (or `MYWHOOSH_DELTA_INDEX`) names a directory or URL prefix
-that holds it, under the package's file name plus `.idx`. Nothing publishes
-one yet, so by default it is off. An index that is missing, malformed or for
-another package is logged and skipped. A wrong hash in an index costs only a
-fetched block: every assembled block is checked, and so is the package.
+`../.github/workflows/store-index.yml` does that every 20 minutes for each
+edition's current Store package, and uploads the result to this repository's
+`store-index` release. That release is a prerelease and never "latest", so
+the self-updates never see it. The updater fetches
+`releases/download/store-index/<package file name>.idx` when it has an update
+to download. `--delta-index SRC` (or `MYWHOOSH_DELTA_INDEX`) replaces that
+with another directory or URL prefix, and an empty value turns the index off.
+An index that is missing, because it is not up yet or the workflow is
+disabled, or that is malformed or for another package, is logged and skipped.
+The update then finds only blocks that did not move. A wrong hash in an index
+costs only a fetched block: every assembled block is checked, and so is the
+package.
 
 **Never half a game.** The package is downloaded and unpacked in
 `drive_c/.MyWhoosh.update/` (`.MyWhooshHD.update/`), on the same filesystem as
@@ -234,7 +241,7 @@ Two environment variables, settable in Lutris under *Configure → System option
 | `MYWHOOSH_BLE_PORT` | `27019` | The loopback port the two halves meet on |
 | `MYWHOOSH_SHIM_LOG` | `$GAMEDIR/bleshim/session.log` | Where every layer logs |
 | `MYWHOOSH_AUTO_UPDATE` | `1` | `0` skips the game update at launch |
-| `MYWHOOSH_DELTA_INDEX` | unset | A directory or URL prefix holding chunk indexes, which make game updates far smaller (see [Updating the game](#updating-the-game)) |
+| `MYWHOOSH_DELTA_INDEX` | the `store-index` release | Where game updates fetch the chunk index that makes them far smaller: a directory or URL prefix, empty for none (see [Updating the game](#updating-the-game)) |
 | `MYWHOOSH_SELF_UPDATE` | `1` | `0` keeps `bleshim/` at the release it has |
 
 The log is the diagnostic tool: the helper, the shim inside the prefix and the

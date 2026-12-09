@@ -14,7 +14,7 @@
 # Passed into the container when set:
 #   MYWHOOSH_AUTO_UPDATE=0      skip the game update at launch
 #   MYWHOOSH_BLE_ADAPTER=hciN   use this Bluetooth adapter (default: auto)
-#   MYWHOOSH_DELTA_INDEX=URL    where game updates find their chunk index
+#   MYWHOOSH_DELTA_INDEX=URL    where game updates find their chunk index ('' for none)
 # Read here:
 #   MYWHOOSH_SELF_UPDATE=0      keep this launcher, and its image, at their release
 #   MYWHOOSH_CONTAINER_TOOL     podman or docker, instead of detecting
@@ -217,9 +217,11 @@ for stick in "${MYWHOOSH_TEST_BY_ID:-/dev/serial/by-id}"/*Dynastream*; do
         [ "$g" != 0 ] && args+=(--group-add "$g")
     fi
 done
-for v in MYWHOOSH_AUTO_UPDATE MYWHOOSH_BLE_ADAPTER MYWHOOSH_DELTA_INDEX; do
+for v in MYWHOOSH_AUTO_UPDATE MYWHOOSH_BLE_ADAPTER; do
     [ -n "${!v:-}" ] && args+=(-e "$v=${!v}")
 done
+# Set but empty means no chunk index, so that passes through too.
+[ -n "${MYWHOOSH_DELTA_INDEX+set}" ] && args+=(-e "MYWHOOSH_DELTA_INDEX=$MYWHOOSH_DELTA_INDEX")
 
 # -------------------------------------------------------------------- display
 x11_ok() {

@@ -48,8 +48,10 @@ checked against the same SHA-256 and unpacked the same way as a full download
 -- which it falls back to on any failure, resuming from what it wrote.
 
 Block hashes miss data that moved, which is most of MyWhoosh's pak.  Given
-the new package's chunk index (--delta-index, or MYWHOOSH_DELTA_INDEX: a
-directory or URL prefix holding <package file name>.idx), it finds that too.
+the new package's chunk index, it finds that too: <package file name>.idx,
+from this repository's store-index release, which a scheduled workflow fills
+(.github/store-index.py) -- or from the directory or URL prefix that
+--delta-index or MYWHOOSH_DELTA_INDEX names, empty for none.
 Measured on 6.3.2 -> 6.4.1: 757 of 1356 MB fetched without the index, 140 MB
 and a 1.2 MB index with it.  An index that cannot be had, or is for another package, is skipped.
 
@@ -98,6 +100,8 @@ EXE_TO = "MyWhoosh/Binaries/Win64/MyWhoosh-Win64-Shipping.exe"
 DOWNLOADER = pathlib.Path(__file__).resolve().parent / "ms_store_download.py"
 DELTA = pathlib.Path(__file__).resolve().parent / "msixdelta.py"
 
+# Where .github/workflows/store-index.yml publishes chunk indexes.
+DELTA_INDEX = "https://github.com/Dj0ulo/mywhoosh-linux/releases/download/store-index"
 # A chunk index is ~1 MB per GB of game; anything far past that is not one.
 INDEX_MAX = 64 << 20
 CHECK_TIMEOUT = 5      # the catalog; it answers in a fraction of that
@@ -616,9 +620,10 @@ def main():
                     help="install this Store product into DIR, the game directory, when it has no game yet")
     ap.add_argument("--no-delta", action="store_true",
                     help="download the whole package, not only the blocks the installed game lacks")
-    ap.add_argument("--delta-index", metavar="SRC", default=os.environ.get("MYWHOOSH_DELTA_INDEX"),
+    ap.add_argument("--delta-index", metavar="SRC", default=os.environ.get("MYWHOOSH_DELTA_INDEX", DELTA_INDEX),
                     help="a directory or URL prefix holding the new package's chunk index "
-                         "(<package>.idx), which finds data that moved (default: $MYWHOOSH_DELTA_INDEX)")
+                         "(<package>.idx), which finds data that moved; empty for none "
+                         "(default: $MYWHOOSH_DELTA_INDEX, else this project's store-index release)")
     ap.add_argument("--download-dir", metavar="DIR",
                     help="keep the package here instead of beside the game, and leave it there")
     args = ap.parse_args()
