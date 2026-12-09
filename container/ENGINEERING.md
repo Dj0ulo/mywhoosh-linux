@@ -42,7 +42,7 @@ from a checkout. Inside the container,
 launcher chose.
 
 **The release archive, whole.** The shim, `blehelper.py`, `mywhoosh-ble.sh`,
-`mywhoosh-update.py` and the pinned `ms_store_download.py` come from the one
+`mywhoosh-update.py`, `msixdelta.py` and the pinned `ms_store_download.py` come from the one
 `mywhoosh-bleshim-<tag>.tar.gz`, never fetched separately: the helper and the
 shim speak a protocol between themselves, and the updater and its downloader are
 pinned together.

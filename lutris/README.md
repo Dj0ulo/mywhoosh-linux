@@ -8,6 +8,8 @@ Two installer scripts and the small script that runs beside the game.
 | `mywhoosh-hd.yml` | The same for MyWhoosh HD — a different store id and directory, and its own vkd3d-proton: HD renders with D3D12, which Lutris' vkd3d v2.14 crashes at startup |
 | `mywhoosh-ble.sh` | Runs on the Linux side: checks the setup at install time, updates the game and starts the helper before it, stops the helper after |
 | `mywhoosh-update.py` | Brings an installed game up to the Microsoft Store's version; standalone, so anything that launches the game can run it |
+| `msixdelta.py` | Downloads an update as only the blocks the installed game lacks, the way the Store does, and rebuilds the exact package from them |
+| `tests/` | `msixdelta.py` against packages laid out the way makeappx lays them out (`python3 -m unittest discover -s lutris/tests`) |
 | `debug.sh` | Builds, removes the previous debug install, and runs `mywhoosh.yml` (`--hd`: `mywhoosh-hd.yml`) rewritten to install this checkout's build and the MSIX cached in `../downloads/`: a fresh install to try before a release |
 
 ```sh
@@ -97,13 +99,45 @@ or as the check when the catalog is unreachable. The package URL is plain
 trust store has, so the downloader talks to it unverified. The package is
 installed only if its SHA-256 matches the catalog's.
 
-The updater has no network code of its own. The catalog check, the SOAP
-lookup, the resumable download and the extraction all go through
-[ms-store-download](https://github.com/Dj0ulo/ms-store-download)'s library API
-(`get_catalog_packages`, `get_download_links`, `download_package`,
-`extract_package`). What remains here is MyWhoosh-specific: editions, the exe
-rename, the staging and swap, and the UI. The downloader ships in the archive
-beside the updater, pinned by commit and hash in `../dist.sh`.
+The catalog check, the SOAP lookup, the full download and the extraction all
+go through [ms-store-download](https://github.com/Dj0ulo/ms-store-download)'s
+library API (`get_catalog_packages`, `get_download_links`, `download_package`,
+`extract_package`). The downloader ships in the archive beside the updater,
+pinned by commit and hash in `../dist.sh`. What is left here is the
+differential download below, and what is specific to MyWhoosh: editions, the
+exe rename, the staging and swap, and the UI.
+
+**Only what changed is downloaded.** It works the way the Store updates a
+package. Every MSIX holds an `AppxBlockMap.xml`, which cuts each file into
+64 KiB blocks and records each block's SHA-256 and compressed size. Each block
+is deflated on its own, so any one of them can be fetched with a `Range`
+request. `msixdelta.py` reads the new package's central directory and block
+map that way. It makes every block whose hash the installed game's block map
+also lists: it reads the block, checks its hash, and compresses it again. Only
+the remaining blocks are downloaded. The result is the package itself, byte for
+byte, so it is checked against the same catalog SHA-256 and unpacked the same
+way as a full download.
+
+That rests on three guesses, and each is checked before it is used. Local
+headers and data descriptors are written from the central directory once the
+package's first header, fetched, matches. Block map `LfhSize` values rule out
+extra fields. makeappx compresses with zlib at level 6, the default, so a
+block compressed here comes out as the Store's bytes once one fetched block
+matches. A zlib that compresses differently (zlib-ng, on recent Fedora) fails
+that check, and then deflated blocks are all downloaded. Any failure, including
+a digest mismatch, falls back to the full download, which resumes from the
+`.part` that was written so far: both write the same file from the front.
+`--no-delta` skips the differential download.
+
+| Update | Full package | Downloaded |
+|---|---|---|
+| 6.3.2 → 6.4.1 | 1356 MB | 757 MB, in 49 requests |
+| HD 6.2.3 → 6.4.0 | 4520 MB | 3566 MB |
+
+The savings are modest because MyWhoosh does not align `pakchunk0-Windows.pak`
+to the blocks. A rebuild shifts everything after the first change, and most of
+the pak no longer matches. The new `.exe` and `CrashReportClient.pdb` make up
+most of the rest.
 
 **Never half a game.** The package is downloaded and unpacked in
 `drive_c/.MyWhoosh.update/` (`.MyWhooshHD.update/`), on the same filesystem as
@@ -131,7 +165,8 @@ also skipped while that game's binary is running.
 For a container or a script, `mywhoosh-update.py DIR` works on its own — `DIR`
 being the prefix, its `drive_c` or the game directory. `--check` only reports
 (exit 10 when an update is available), `--no-gui` drops the window and the
-notifications, and `--source catalog|soap` forces one source. `--install ID
+notifications, `--no-delta` downloads the whole package, and `--source
+catalog|soap` forces one source. `--install ID
 GAMEDIR` installs into an empty or missing game directory (and updates one that
 is already there), and `--download-dir` keeps the package outside the stage,
 where the swap leaves it — `debug.sh` keeps its MSIX cache that way.
@@ -197,8 +232,8 @@ for scans that return nothing even outside MyWhoosh.
 
 The installer downloads one archive — `mywhoosh-bleshim-<tag>.tar.gz`, a
 GitHub release asset holding the three assemblies, `blehelper.py`, this
-directory's `mywhoosh-ble.sh` and `mywhoosh-update.py`, and the pinned Store
-downloader — and `variables.shim_release` at the top of each `.yml` is the tag
+directory's `mywhoosh-ble.sh`, `mywhoosh-update.py` and `msixdelta.py`, and the
+pinned Store downloader — and `variables.shim_release` at the top of each `.yml` is the tag
 it fetches. One archive rather than a handful of raw URLs because the
 helper and the shim inside the prefix speak a protocol between themselves:
 fetched separately, they eventually arrive as different builds of it.
@@ -211,7 +246,7 @@ lutris -i https://github.com/Dj0ulo/mywhoosh-linux/releases/latest/download/mywh
 ```
 
 So a change under `../bleshim/src/`, `../exportshim/`, `blehelper.py`,
-`mywhoosh-ble.sh` or `mywhoosh-update.py` reaches nobody until a release is cut.
+`mywhoosh-ble.sh`, `mywhoosh-update.py` or `msixdelta.py` reaches nobody until a release is cut.
 Once one is cut, it reaches every install at its next launch, without a
 reinstall (see below). Since the installers download the game with the updater
 from the archive they pin, a `.yml` pinning a release older than `--install`

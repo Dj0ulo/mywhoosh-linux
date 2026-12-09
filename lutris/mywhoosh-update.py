@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bring an installed MyWhoosh up to the Microsoft Store's version.
 
-    mywhoosh-update.py [--check] [--no-gui] [--source auto|catalog|soap] DIR
+    mywhoosh-update.py [--check] [--no-gui] [--no-delta] [--source auto|catalog|soap] DIR
     mywhoosh-update.py --install PRODUCT_ID [--download-dir D] [--no-gui] GAMEDIR
 
 DIR is the game directory (drive_c/MyWhoosh or drive_c/MyWhooshHD), or a
@@ -36,6 +36,16 @@ Why the catalog's digest matters: the download URL is plain http, and the
 SOAP endpoint (fe3.delivery.mp.microsoft.com) chains to a Microsoft root no
 Linux trust store has, so the downloader talks to it unverified.  The package
 is installed only if its SHA-256 matches -- the catalog's when it answered.
+
+Downloading only what changed
+-----------------------------
+An update is fetched the way the Store fetches one: msixdelta.py, shipped
+beside this script, reads the new package's block map with Range requests and
+makes every block the installed game already has, so only the rest is
+downloaded.  What it writes is the package itself, byte for byte, so it is
+checked against the same SHA-256 and unpacked the same way as a full download
+-- which it falls back to on any failure, resuming from what it wrote.
+Measured on 6.3.2 -> 6.4.1: 757 of 1356 MB fetched.
 
 Swapping, not overwriting
 -------------------------
@@ -79,6 +89,7 @@ ARCH = "x64"
 EXE_FROM = "MyWhoosh/Binaries/Win64/MyWhoosh.exe"
 EXE_TO = "MyWhoosh/Binaries/Win64/MyWhoosh-Win64-Shipping.exe"
 DOWNLOADER = pathlib.Path(__file__).resolve().parent / "ms_store_download.py"
+DELTA = pathlib.Path(__file__).resolve().parent / "msixdelta.py"
 
 CHECK_TIMEOUT = 5      # the catalog; it answers in a fraction of that
 NET_TIMEOUT = 30       # anything else, per socket operation
@@ -239,6 +250,17 @@ def load_downloader():
 msd = None
 
 
+def load_delta():
+    """msixdelta.py, beside this script; None when it is not there."""
+    if not DELTA.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("msixdelta", str(DELTA))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.TIMEOUT = NET_TIMEOUT
+    return mod
+
+
 def latest(store_id, name, source):
     """The newest package the Store offers, as {version, sha256, url, download_size}.
     One source at a time, so the log says which answered and how fast."""
@@ -368,7 +390,49 @@ def download_progress(ui, label):
     return progress
 
 
-def update(game, ui, source, check_only, install=None, download_dir=None):
+def delta_progress(ui, label):
+    """A msixdelta.build callback: the same window, counting what is fetched."""
+    start, last_log = [time.monotonic()], [0]
+
+    def progress(pos, size, fetched, to_fetch):
+        pct = 100 * pos / size if size else 0
+        mbps = fetched / 1e6 / max(time.monotonic() - start[0], 0.001)
+        ui.progress(pct * 0.8, "%s: %.0f / %.0f MB (%.0f MB/s)" % (label, fetched / 1e6, to_fetch / 1e6, mbps))
+        if pct >= last_log[0] + 25:
+            log("built %d%% of the package, %.0f MB fetched (%.0f MB/s)", pct, fetched / 1e6, mbps)
+            last_log[0] = int(pct // 25 * 25)
+    return progress
+
+
+def delta_download(game, url, part, package, digest, ui, label):
+    """Build the package from the installed game and the changed blocks.
+    True once package is there and verified; False to download it whole."""
+    mod = load_delta()
+    if mod is None or not (game / "AppxBlockMap.xml").is_file():
+        return False
+    t = time.monotonic()
+    try:
+        fetched, size, got = mod.build(url, str(part), str(game), {EXE_FROM: EXE_TO},
+                                       delta_progress(ui, label), log)
+    except Cancelled:
+        raise
+    except Exception as e:
+        # What it wrote is a prefix of the package, which the full download
+        # resumes from -- and checks.
+        log("differential download failed (%s: %s); downloading the whole package", type(e).__name__, e)
+        return False
+    if got != digest:
+        log("the package built from the installed game does not match the Store's SHA-256; "
+            "downloading the whole package")
+        part.unlink()
+        return False
+    part.replace(package)
+    log("built from the installed game and verified in %.0f s: %.0f of %.0f MB downloaded",
+        time.monotonic() - t, fetched / 1e6, size / 1e6)
+    return True
+
+
+def update(game, ui, source, check_only, install=None, download_dir=None, delta=True):
     """Bring GAME up to the Store's version -- or, with install=<product id>
     and no game there yet, put the Store's version there in the first place."""
     if install and not (game / "AppxManifest.xml").is_file():
@@ -454,12 +518,14 @@ def update(game, ui, source, check_only, install=None, download_dir=None):
                              % (target, vstr(wu["version"])))
             url = wu["url"]
 
-        if part.exists():
-            log("resuming the download at %.0f MB", part.stat().st_size / 1e6)
-        t = time.monotonic()
-        msd.download_package({"FileName": package.name, "Url": url, "Digest": want["sha256"]},
-                             keep, download_progress(ui, "Downloading %s %s" % (title, target)))
-        log("downloaded and verified in %.0f s", time.monotonic() - t)
+        if not (delta and have is not None and delta_download(
+                game, url, part, package, want["sha256"], ui, "Downloading the changes in %s" % target)):
+            if part.exists():
+                log("resuming the download at %.0f MB", part.stat().st_size / 1e6)
+            t = time.monotonic()
+            msd.download_package({"FileName": package.name, "Url": url, "Digest": want["sha256"]},
+                                 keep, download_progress(ui, "Downloading %s %s" % (title, target)))
+            log("downloaded and verified in %.0f s", time.monotonic() - t)
 
     new = stage / "new"
     if new.exists():
@@ -510,6 +576,8 @@ def main():
                     help="where to ask for the version (default: the catalog, then Windows Update)")
     ap.add_argument("--install", metavar="PRODUCT_ID",
                     help="install this Store product into DIR, the game directory, when it has no game yet")
+    ap.add_argument("--no-delta", action="store_true",
+                    help="download the whole package, not only the blocks the installed game lacks")
     ap.add_argument("--download-dir", metavar="DIR",
                     help="keep the package here instead of beside the game, and leave it there")
     args = ap.parse_args()
@@ -533,7 +601,8 @@ def main():
                 raise
             if stage.exists():
                 recover(game)
-            return update(game, ui, args.source, args.check, args.install, args.download_dir)
+            return update(game, ui, args.source, args.check, args.install, args.download_dir,
+                          delta=not args.no_delta)
     except Cancelled:
         log("%s cancelled; the download resumes at the next %s", what,
             "attempt" if args.install else "launch")

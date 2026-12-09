@@ -29,7 +29,7 @@ Rather than patching the game, this repository supplies the missing piece:
 | Path | What it is |
 |---|---|
 | [`container/`](container/README.md) | Container image (runtime only; the game lives in a volume), entrypoint, and host launcher (`mywhoosh`) |
-| [`lutris/`](lutris/README.md) | Lutris installers (`mywhoosh.yml`, `mywhoosh-hd.yml`), pre/post-launch helper script (`mywhoosh-ble.sh`), and Microsoft Store updater (`mywhoosh-update.py`) |
+| [`lutris/`](lutris/README.md) | Lutris installers (`mywhoosh.yml`, `mywhoosh-hd.yml`), pre/post-launch helper script (`mywhoosh-ble.sh`), and Microsoft Store updater (`mywhoosh-update.py`, with its differential download `msixdelta.py`) |
 | [`bleshim/`](bleshim/README.md) | Bluetooth stack: .NET assembly loaded by the game, plus the Linux BlueZ helper (`blehelper.py`) |
 | [`exportshim/`](exportshim/README.md) | In-memory replacements for game entry points that wine-mono marshals wrongly |
 | [`storeshim/`](storeshim/README.md) | Native `Windows.Services.Store.StoreContext` stub (MyWhoosh 6.4+ crashes at startup without it) and the script that registers it in the prefix |
