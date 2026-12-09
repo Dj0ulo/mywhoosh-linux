@@ -118,7 +118,7 @@ next launch. `MYWHOOSH_AUTO_UPDATE=0` skips updates, not the first install.
 | Wayland (no X11, or `MYWHOOSH_WAYLAND=1`) | the socket, `WAYLAND_DISPLAY` | the same |
 | sound | `$XDG_RUNTIME_DIR/pulse` (PulseAudio, or PipeWire's pipewire-pulse) | the same |
 | ANT+ stick, if plugged in at launch | `--device <tty>:/dev/serial/by-id/<name>` | the same, and `--group-add <dialout>` |
-| passed through | `MYWHOOSH_AUTO_UPDATE`, `MYWHOOSH_BLE_ADAPTER` | the same |
+| passed through | `MYWHOOSH_AUTO_UPDATE`, `MYWHOOSH_BLE_ADAPTER`, `MYWHOOSH_DELTA_INDEX` | the same |
 
 **The user.** The container runs as you. BlueZ authorises by uid; the display
 and sound sockets accept your uid; the volume's files stay yours. Under podman,

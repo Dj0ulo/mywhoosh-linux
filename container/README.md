@@ -62,6 +62,7 @@ Pass environment variables before `mywhoosh` to override defaults:
 | `MYWHOOSH_AUTO_UPDATE=0` | Skip checking for game updates at launch (does not skip the first install) |
 | `MYWHOOSH_SELF_UPDATE=0` | Skip checking for launcher and image updates at launch |
 | `MYWHOOSH_BLE_ADAPTER` | Use a specific Bluetooth adapter, e.g. `hci1` (default: `auto`) |
+| `MYWHOOSH_DELTA_INDEX` | A URL prefix holding chunk indexes, which make game updates far smaller (see [`lutris/README.md`](../lutris/README.md#updating-the-game)); a host directory is not visible inside the container |
 | `MYWHOOSH_WAYLAND=1` | Use Wine's native Wayland driver instead of X11/XWayland |
 | `MYWHOOSH_NVIDIA=0` | Launch even if an NVIDIA GPU is not reachable by the container runtime |
 | `MYWHOOSH_IMAGE` | Use a different container image (for example, a local build) |

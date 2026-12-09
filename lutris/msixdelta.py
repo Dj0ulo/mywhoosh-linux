@@ -33,19 +33,43 @@ download, never a broken game.
 The file is written front to back, so a `.part` left by a killed run, or by an
 interrupted full download, is a prefix of the package either way, and this
 picks up where it ends.
+
+Finding data that moved
+-----------------------
+Block hashes only find data that stayed at the same 64 KiB offset in its file.
+MyWhoosh does not align its pak, so one change early in it shifts everything
+after, and the Store's own update fetches nearly the whole pak again.  An
+index of the new package fixes that (`msixdelta.py index PACKAGE`, made by
+whoever has the package): every file cut into content-defined chunks, each
+chunk's length and hash.  The installed file is cut the same way, and a block
+whose every byte lies in a chunk we have is assembled from wherever those
+chunks sit now, then checked against the block map's SHA-256 like any other.
+6.3.2 -> 6.4.1: 757 MB fetched without the index, 140 MB and a 1.2 MB index
+with it; HD 6.2.3 -> 6.4.0: 3566 MB, or 358 MB and 3.4 MB.  The index holds
+hashes and lengths, nothing of the game.
+
+The cut points are where a two-byte pattern occurs, found by `re` -- a rolling
+hash in Python would take minutes per gigabyte, this takes seconds -- with a
+minimum and a maximum chunk length.  Because a cut depends only on the bytes
+since the last one, an insertion moves the cuts after it with the data, and the
+chunks resynchronise.
 """
 
 import base64
+import bisect
 import collections
 import concurrent.futures
 import hashlib
 import http.client
+import json
 import os
+import re
 import ssl
 import struct
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 import zlib
 from xml.etree import ElementTree as ET
 
@@ -61,6 +85,18 @@ TIMEOUT = 30
 # The Windows Update CDN chains to a Microsoft root no Linux trust store has;
 # what arrives is checked against the catalog's digest instead.
 _SSL_CTX = ssl._create_unverified_context()
+
+# Content-defined chunking: a cut before every b"\xa7" followed by one of
+# `span` consecutive bytes from `lo` (1 in 65536/span positions in data that
+# looks random, as compressed pak data does), at least `min` and at most `max`
+# bytes from the last cut.  ~8 KiB chunks: 4 KiB found 1 MB more of 6.3.2 ->
+# 6.4.1, for twice the index.  The index records these, so the client cuts
+# the installed files as the index's maker cut the new ones.
+CHUNKING = {"anchor": 0xA7, "lo": 0x10, "span": 8, "min": 2048, "max": 65536}
+INDEX_MAGIC = b"MWDELTA1"
+# Files smaller than this are one block or two; not worth indexing.
+INDEX_MIN_SIZE = 2 * 65536
+WINDOW = 8 << 20
 
 LFH = struct.Struct("<IHHHHHIIIHH")
 CDH = struct.Struct("<IHHHHHHIIIHHHHHII")
@@ -255,6 +291,115 @@ def deflate_block(data):
     return c.compress(data) + c.flush(zlib.Z_FULL_FLUSH)
 
 
+# ------------------------------------------------------------ chunk index
+def chunks(f, chunking):
+    """(offset, length, 8-byte hash) of each content-defined chunk of file f."""
+    anchor = re.compile(re.escape(bytes([chunking["anchor"]])) + b"[" + re.escape(bytes([chunking["lo"]]))
+                        + b"-" + re.escape(bytes([chunking["lo"] + chunking["span"] - 1])) + b"]")
+    mn, mx = chunking["min"], chunking["max"]
+    buf, base, start, eof = b"", 0, 0, False
+    while True:
+        while not eof and len(buf) - start < mx + 2:
+            more = f.read(WINDOW)
+            if not more:
+                eof = True
+            else:
+                buf, base, start = buf[start:] + more, base + start, 0
+        n = len(buf)
+        if start >= n:
+            return
+        m = anchor.search(buf, start + mn, min(start + mx + 1, n))
+        cut = m.start() if m else min(start + mx, n)
+        yield base + start, cut - start, hashlib.blake2b(memoryview(buf)[start:cut], digest_size=8).digest()
+        start = cut
+
+
+def write_index(package, out):
+    """The chunk index of a package file, written to out."""
+    h = hashlib.sha256()
+    with open(package, "rb") as f:
+        for piece in iter(lambda: f.read(1 << 20), b""):
+            h.update(piece)
+    files, body = [], []
+    with zipfile.ZipFile(package) as zf:
+        for info in sorted(zf.infolist(), key=lambda i: i.header_offset):
+            if info.file_size < INDEX_MIN_SIZE or info.filename.startswith("Appx"):
+                continue
+            with zf.open(info) as f:
+                got = list(chunks(f, CHUNKING))
+            files.append({"name": info.filename, "size": info.file_size, "chunks": len(got)})
+            body.append(struct.pack("<%dI" % len(got), *(ln for _, ln, _ in got)))
+            body.append(b"".join(d for _, _, d in got))
+    header = json.dumps({"version": 1, "package": os.path.basename(package),
+                         "size": os.path.getsize(package),
+                         "sha256": base64.b64encode(h.digest()).decode(),
+                         "chunking": CHUNKING, "files": files}).encode()
+    with open(out, "wb") as f:
+        f.write(INDEX_MAGIC + zlib.compress(struct.pack("<I", len(header)) + header + b"".join(body), 9))
+
+
+def read_index(data):
+    """A chunk index as {"sha256", "size", "chunking", "files": {name: (size,
+    [(offset, length, hash)])}}.  Raises DeltaError on anything malformed."""
+    try:
+        if not data.startswith(INDEX_MAGIC):
+            raise ValueError("not a chunk index")
+        raw = zlib.decompress(data[len(INDEX_MAGIC):])
+        (hlen,) = struct.unpack_from("<I", raw)
+        header = json.loads(raw[4:4 + hlen])
+        if header.get("version") != 1:
+            raise ValueError("chunk index version %r" % header.get("version"))
+        files, p = {}, 4 + hlen
+        for f in header["files"]:
+            n = f["chunks"]
+            lengths = struct.unpack_from("<%dI" % n, raw, p)
+            p += 4 * n
+            hashes, p = raw[p:p + 8 * n], p + 8 * n
+            if len(hashes) != 8 * n or sum(lengths) != f["size"]:
+                raise ValueError("chunk index entry for %s is truncated" % f["name"])
+            out, off = [], 0
+            for i, ln in enumerate(lengths):
+                out.append((off, ln, hashes[8 * i:8 * i + 8]))
+                off += ln
+            files[f["name"]] = (f["size"], out)
+        header["files"] = files
+        return header
+    except (ValueError, KeyError, TypeError, struct.error, zlib.error) as e:
+        raise DeltaError("bad chunk index: %s" % e)
+
+
+def moved_blocks(path, size, blocks, wanted, index_file, chunking):
+    """{block number: [(path, offset, length)]} for the blocks in wanted that
+    the installed file at path holds, at any offset."""
+    _, new_chunks = index_file
+    with open(path, "rb") as f:
+        old = {}
+        for off, ln, digest in chunks(f, chunking):
+            old.setdefault(digest, (off, ln))
+    starts = [off for off, _, _ in new_chunks]
+    out = {}
+    for i in wanted:
+        a, b = i * BLOCK, min((i + 1) * BLOCK, size)
+        k = bisect.bisect_right(starts, a) - 1
+        pieces = []
+        while k < len(new_chunks) and new_chunks[k][0] < b:
+            off, ln, digest = new_chunks[k]
+            found = old.get(digest)
+            if not found or found[1] != ln:
+                pieces = None
+                break
+            lo, hi = max(a, off), min(b, off + ln)
+            start = found[0] + lo - off
+            if pieces and pieces[-1][1] + pieces[-1][2] == start:
+                pieces[-1] = (path, pieces[-1][1], pieces[-1][2] + hi - lo)
+            else:
+                pieces.append((path, start, hi - lo))
+            k += 1
+        if pieces:
+            out[i] = pieces
+    return out
+
+
 class Local:
     """Reads and recompresses blocks of the installed game, from any thread."""
 
@@ -270,9 +415,9 @@ class Local:
     def make(self, job):
         """The bytes job describes, or None if the installed file no longer
         holds them, or they would not come out the same."""
-        _, _start, _end, (path, off, ln, digest, method, csize) = job
-        data = os.pread(self.fd(path), ln, off)
-        if len(data) != ln or base64.b64encode(hashlib.sha256(data).digest()).decode() != digest:
+        _, _start, _end, (pieces, digest, method, csize) = job
+        data = b"".join(os.pread(self.fd(path), ln, off) for path, off, ln in pieces)
+        if len(data) != sum(ln for _, _, ln in pieces) or base64.b64encode(hashlib.sha256(data).digest()).decode() != digest:
             return None
         if method == 0:
             return data
@@ -286,10 +431,10 @@ class Local:
 
 
 # --------------------------------------------------------------------- plan
-def plan(src, game, renames, log):
+def plan(src, game, renames, log, index=None):
     """The package as a list of jobs, front to back, each one of
     ("remote", start, end, None), ("bytes", start, end, data) or
-    ("local", start, end, (path, offset, length, hash, method, csize))."""
+    ("local", start, end, ([(path, offset, length)], hash, method, csize))."""
     entries, cd_off, cd, after_cd = read_central_directory(src)
     by_name = {e.name: e for e in entries}
     bm_entry = by_name.get("AppxBlockMap.xml")
@@ -333,6 +478,11 @@ def plan(src, game, renames, log):
         log("this zlib does not compress as makeappx does (%s); deflated blocks all come over the network",
             zlib.ZLIB_RUNTIME_VERSION)
 
+    if index is not None and index["size"] != src.size:
+        log("the chunk index is for another package; not using it")
+        index = None
+    moved_total, t = 0, time.monotonic()
+
     jobs = []
 
     def remote(a, b):
@@ -361,11 +511,20 @@ def plan(src, game, renames, log):
         else:
             remote(pos, pos + lfh)
         pos += lfh
+        usable = e.method == 0 or deflate_ok
+        moved = {}
+        wanted = [i for i, (h, _c) in enumerate(blocks) if h not in have]
+        if index is not None and usable and wanted and e.name in index["files"]:
+            old = os.path.join(game, renames.get(e.name, e.name))
+            if os.path.isfile(old):
+                moved = moved_blocks(old, size, blocks, wanted, index["files"][e.name], index["chunking"])
+                moved_total += sum(sizes[i] for i in moved)
         for i, ((h, _c), c) in enumerate(zip(blocks, sizes)):
             src_block = have.get(h)
-            if src_block and (e.method == 0 or deflate_ok):
-                path, off, ln = src_block
-                jobs.append(("local", pos, pos + c, (path, off, ln, h, e.method, c)))
+            if src_block and usable:
+                jobs.append(("local", pos, pos + c, ([src_block], h, e.method, c)))
+            elif i in moved:
+                jobs.append(("local", pos, pos + c, (moved[i], h, e.method, c)))
             else:
                 remote(pos, pos + c)
             pos += c
@@ -379,6 +538,9 @@ def plan(src, game, renames, log):
         pos += DD64.size
     if pos != cd_off:
         raise DeltaError("entries do not end where the central directory starts")
+    if index is not None:
+        log("the chunk index found %.0f MB that moved in the installed files (%.0f s)",
+            moved_total / 1e6, time.monotonic() - t)
     jobs.append(("bytes", cd_off, cd_off + len(cd), cd))
     pos = cd_off + len(cd)
     if after_cd:
@@ -409,8 +571,9 @@ def coalesce(jobs):
 
 
 # -------------------------------------------------------------------- build
-def build(url, part, game, renames=None, progress=None, log=print, src=None):
-    """Write the package at url into part, reusing what game already has.
+def build(url, part, game, renames=None, progress=None, log=print, src=None, index=None):
+    """Write the package at url into part, reusing what game already has --
+    and, given the package's chunk index (read_index), what moved in it.
 
     Returns (bytes fetched, package size, base64 SHA-256 of what part now
     holds) -- the digest is the caller's to check.
@@ -420,7 +583,7 @@ def build(url, part, game, renames=None, progress=None, log=print, src=None):
     renames = renames or {}
     src = src or HttpRange(url)
     try:
-        jobs = plan(src, str(game), renames, log)
+        jobs = plan(src, str(game), renames, log, index)
         to_fetch = sum(b - a for kind, a, b, _ in jobs if kind == "remote")
         log("differential download: %.0f of %.0f MB to fetch, the rest from the installed game",
             to_fetch / 1e6, src.size / 1e6)
@@ -485,3 +648,10 @@ def build(url, part, game, renames=None, progress=None, log=print, src=None):
         return src.fetched, src.size, base64.b64encode(h.digest()).decode()
     finally:
         src.close()
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) not in (3, 4) or sys.argv[1] != "index":
+        sys.exit("usage: msixdelta.py index PACKAGE.msix [OUT]   (default OUT: PACKAGE.msix.idx)")
+    write_index(sys.argv[2], sys.argv[3] if len(sys.argv) == 4 else sys.argv[2] + ".idx")

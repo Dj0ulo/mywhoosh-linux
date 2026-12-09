@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Bring an installed MyWhoosh up to the Microsoft Store's version.
 
-    mywhoosh-update.py [--check] [--no-gui] [--no-delta] [--source auto|catalog|soap] DIR
+    mywhoosh-update.py [--check] [--no-gui] [--no-delta] [--delta-index SRC]
+                       [--source auto|catalog|soap] DIR
     mywhoosh-update.py --install PRODUCT_ID [--download-dir D] [--no-gui] GAMEDIR
 
 DIR is the game directory (drive_c/MyWhoosh or drive_c/MyWhooshHD), or a
@@ -45,7 +46,12 @@ makes every block the installed game already has, so only the rest is
 downloaded.  What it writes is the package itself, byte for byte, so it is
 checked against the same SHA-256 and unpacked the same way as a full download
 -- which it falls back to on any failure, resuming from what it wrote.
-Measured on 6.3.2 -> 6.4.1: 757 of 1356 MB fetched.
+
+Block hashes miss data that moved, which is most of MyWhoosh's pak.  Given
+the new package's chunk index (--delta-index, or MYWHOOSH_DELTA_INDEX: a
+directory or URL prefix holding <package file name>.idx), it finds that too.
+Measured on 6.3.2 -> 6.4.1: 757 of 1356 MB fetched without the index, 140 MB
+and a 1.2 MB index with it.  An index that cannot be had, or is for another package, is skipped.
 
 Swapping, not overwriting
 -------------------------
@@ -73,6 +79,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 from xml.etree import ElementTree as ET
 
 # Identity Name in AppxManifest.xml -> Microsoft Store product id.
@@ -91,6 +98,8 @@ EXE_TO = "MyWhoosh/Binaries/Win64/MyWhoosh-Win64-Shipping.exe"
 DOWNLOADER = pathlib.Path(__file__).resolve().parent / "ms_store_download.py"
 DELTA = pathlib.Path(__file__).resolve().parent / "msixdelta.py"
 
+# A chunk index is ~1 MB per GB of game; anything far past that is not one.
+INDEX_MAX = 64 << 20
 CHECK_TIMEOUT = 5      # the catalog; it answers in a fraction of that
 NET_TIMEOUT = 30       # anything else, per socket operation
 
@@ -404,7 +413,33 @@ def delta_progress(ui, label):
     return progress
 
 
-def delta_download(game, url, part, package, digest, ui, label):
+def fetch_index(mod, source, package, digest):
+    """The package's chunk index from source, a directory or a URL prefix, or
+    None: without one the differential download still runs, finding less."""
+    if not source:
+        return None
+    where = source.rstrip("/") + "/" + package.name + ".idx"
+    try:
+        if where.startswith(("http://", "https://")):
+            with urllib.request.urlopen(where, timeout=NET_TIMEOUT) as r:
+                data = r.read(INDEX_MAX + 1)
+        else:
+            with open(where, "rb") as f:
+                data = f.read(INDEX_MAX + 1)
+        if len(data) > INDEX_MAX:
+            raise mod.DeltaError("larger than %d MB" % (INDEX_MAX >> 20))
+        index = mod.read_index(data)
+    except (OSError, mod.DeltaError) as e:
+        log("no chunk index from %s (%s); finding only blocks that did not move", where, e)
+        return None
+    if index.get("sha256") != digest:
+        log("the chunk index at %s is for another package; not using it", where)
+        return None
+    log("chunk index: %.1f MB from %s", len(data) / 1e6, where)
+    return index
+
+
+def delta_download(game, url, part, package, digest, ui, label, index_source=None):
     """Build the package from the installed game and the changed blocks.
     True once package is there and verified; False to download it whole."""
     mod = load_delta()
@@ -412,8 +447,9 @@ def delta_download(game, url, part, package, digest, ui, label):
         return False
     t = time.monotonic()
     try:
+        index = fetch_index(mod, index_source, package, digest)
         fetched, size, got = mod.build(url, str(part), str(game), {EXE_FROM: EXE_TO},
-                                       delta_progress(ui, label), log)
+                                       delta_progress(ui, label), log, index=index)
     except Cancelled:
         raise
     except Exception as e:
@@ -432,7 +468,8 @@ def delta_download(game, url, part, package, digest, ui, label):
     return True
 
 
-def update(game, ui, source, check_only, install=None, download_dir=None, delta=True):
+def update(game, ui, source, check_only, install=None, download_dir=None, delta=True,
+           index_source=None):
     """Bring GAME up to the Store's version -- or, with install=<product id>
     and no game there yet, put the Store's version there in the first place."""
     if install and not (game / "AppxManifest.xml").is_file():
@@ -519,7 +556,8 @@ def update(game, ui, source, check_only, install=None, download_dir=None, delta=
             url = wu["url"]
 
         if not (delta and have is not None and delta_download(
-                game, url, part, package, want["sha256"], ui, "Downloading the changes in %s" % target)):
+                game, url, part, package, want["sha256"], ui, "Downloading the changes in %s" % target,
+                index_source)):
             if part.exists():
                 log("resuming the download at %.0f MB", part.stat().st_size / 1e6)
             t = time.monotonic()
@@ -578,6 +616,9 @@ def main():
                     help="install this Store product into DIR, the game directory, when it has no game yet")
     ap.add_argument("--no-delta", action="store_true",
                     help="download the whole package, not only the blocks the installed game lacks")
+    ap.add_argument("--delta-index", metavar="SRC", default=os.environ.get("MYWHOOSH_DELTA_INDEX"),
+                    help="a directory or URL prefix holding the new package's chunk index "
+                         "(<package>.idx), which finds data that moved (default: $MYWHOOSH_DELTA_INDEX)")
     ap.add_argument("--download-dir", metavar="DIR",
                     help="keep the package here instead of beside the game, and leave it there")
     args = ap.parse_args()
@@ -602,7 +643,7 @@ def main():
             if stage.exists():
                 recover(game)
             return update(game, ui, args.source, args.check, args.install, args.download_dir,
-                          delta=not args.no_delta)
+                          delta=not args.no_delta, index_source=args.delta_index)
     except Cancelled:
         log("%s cancelled; the download resumes at the next %s", what,
             "attempt" if args.install else "launch")

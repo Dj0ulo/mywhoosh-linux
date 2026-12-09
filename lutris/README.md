@@ -8,7 +8,7 @@ Two installer scripts and the small script that runs beside the game.
 | `mywhoosh-hd.yml` | The same for MyWhoosh HD — a different store id and directory, and its own vkd3d-proton: HD renders with D3D12, which Lutris' vkd3d v2.14 crashes at startup |
 | `mywhoosh-ble.sh` | Runs on the Linux side: checks the setup at install time, updates the game and starts the helper before it, stops the helper after |
 | `mywhoosh-update.py` | Brings an installed game up to the Microsoft Store's version; standalone, so anything that launches the game can run it |
-| `msixdelta.py` | Downloads an update as only the blocks the installed game lacks, the way the Store does, and rebuilds the exact package from them |
+| `msixdelta.py` | Downloads an update as only the blocks the installed game lacks, the way the Store does, and rebuilds the exact package from them; also makes the chunk index that finds data which moved |
 | `tests/` | `msixdelta.py` against packages laid out the way makeappx lays them out (`python3 -m unittest discover -s lutris/tests`) |
 | `debug.sh` | Builds, removes the previous debug install, and runs `mywhoosh.yml` (`--hd`: `mywhoosh-hd.yml`) rewritten to install this checkout's build and the MSIX cached in `../downloads/`: a fresh install to try before a release |
 
@@ -129,15 +129,36 @@ a digest mismatch, falls back to the full download, which resumes from the
 `.part` that was written so far: both write the same file from the front.
 `--no-delta` skips the differential download.
 
-| Update | Full package | Downloaded |
-|---|---|---|
-| 6.3.2 → 6.4.1 | 1356 MB | 757 MB, in 49 requests |
-| HD 6.2.3 → 6.4.0 | 4520 MB | 3566 MB |
+Block hashes alone save little here, because MyWhoosh does not align
+`pakchunk0-Windows.pak` to the blocks. A rebuild shifts everything after the
+first change, and most of the pak no longer matches. A **chunk index** of the
+new package finds that moved data. The index cuts every file into chunks of
+about 8 KiB, each starting where a two-byte pattern occurs, and records each
+chunk's length and hash. The updater cuts the installed file the same way.
+Because each cut depends only on the bytes since the previous one, the chunks
+line up again just after an insertion. A block whose every byte is in a chunk
+we have is assembled from wherever those chunks now sit. It is then checked
+against the block map's SHA-256 like any other block. The chunk boundaries are
+found with `re`, which runs in C, so cutting the installed pak takes seconds.
+A rolling hash in pure Python would take minutes. The index holds only hashes
+and lengths, nothing of the game.
 
-The savings are modest because MyWhoosh does not align `pakchunk0-Windows.pak`
-to the blocks. A rebuild shifts everything after the first change, and most of
-the pak no longer matches. The new `.exe` and `CrashReportClient.pdb` make up
-most of the rest.
+| Update | Full package | Block map only | With the chunk index |
+|---|---|---|---|
+| 6.3.2 → 6.4.1 | 1356 MB | 757 MB | 140 MB + 1.2 MB index |
+| HD 6.2.3 → 6.4.0 | 4520 MB | 3566 MB | 358 MB + 3.4 MB index |
+
+What remains is mostly the rebuilt `.exe` and `CrashReportClient.pdb`. Most
+of the pak is found: of 6.4.1's 631 MB of changed pak blocks, 18 MB are
+fetched.
+
+The index has to be made by someone who has the new package:
+`python3 msixdelta.py index <package>.msix` writes `<package>.msix.idx`.
+`--delta-index SRC` (or `MYWHOOSH_DELTA_INDEX`) names a directory or URL prefix
+that holds it, under the package's file name plus `.idx`. Nothing publishes
+one yet, so by default it is off. An index that is missing, malformed or for
+another package is logged and skipped. A wrong hash in an index costs only a
+fetched block: every assembled block is checked, and so is the package.
 
 **Never half a game.** The package is downloaded and unpacked in
 `drive_c/.MyWhoosh.update/` (`.MyWhooshHD.update/`), on the same filesystem as
@@ -165,8 +186,8 @@ also skipped while that game's binary is running.
 For a container or a script, `mywhoosh-update.py DIR` works on its own — `DIR`
 being the prefix, its `drive_c` or the game directory. `--check` only reports
 (exit 10 when an update is available), `--no-gui` drops the window and the
-notifications, `--no-delta` downloads the whole package, and `--source
-catalog|soap` forces one source. `--install ID
+notifications, `--no-delta` downloads the whole package, `--delta-index`
+points at a chunk index, and `--source catalog|soap` forces one source. `--install ID
 GAMEDIR` installs into an empty or missing game directory (and updates one that
 is already there), and `--download-dir` keeps the package outside the stage,
 where the swap leaves it — `debug.sh` keeps its MSIX cache that way.
@@ -213,6 +234,7 @@ Two environment variables, settable in Lutris under *Configure → System option
 | `MYWHOOSH_BLE_PORT` | `27019` | The loopback port the two halves meet on |
 | `MYWHOOSH_SHIM_LOG` | `$GAMEDIR/bleshim/session.log` | Where every layer logs |
 | `MYWHOOSH_AUTO_UPDATE` | `1` | `0` skips the game update at launch |
+| `MYWHOOSH_DELTA_INDEX` | unset | A directory or URL prefix holding chunk indexes, which make game updates far smaller (see [Updating the game](#updating-the-game)) |
 | `MYWHOOSH_SELF_UPDATE` | `1` | `0` keeps `bleshim/` at the release it has |
 
 The log is the diagnostic tool: the helper, the shim inside the prefix and the

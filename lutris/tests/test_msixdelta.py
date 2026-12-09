@@ -12,6 +12,7 @@ import base64
 import hashlib
 import http.server
 import importlib.util
+import io
 import os
 import pathlib
 import random
@@ -248,6 +249,127 @@ class Delta(unittest.TestCase):
                      lambda *a: None, FileRange(package))
         self.assertEqual(package[:self.part.stat().st_size], self.part.read_bytes())
         self.build(package)
+
+
+class Moved(unittest.TestCase):
+    """The chunk index: data that moved, which block hashes cannot find."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        self.game = self.root / "game"
+        self.part = self.root / "new.msix.part"
+        pak = rnd(60 * BLOCK, 11)
+        # Random, like compiled code and Oodle data: text() has no anchors.
+        old = [("Paks/pak.pak", pak, 0), ("Bin/game.dll", rnd(20 * BLOCK, 12), 8)]
+        _, old_bm = make_package(old)
+        install(self.game, old, old_bm)
+        # A few bytes in near the front: every block after them moves.
+        new_pak = pak[:3 * BLOCK] + b"inserted" + pak[3 * BLOCK:40 * BLOCK] + rnd(1000, 13) + pak[40 * BLOCK:]
+        dll = old[1][1]
+        new_dll = dll[:BLOCK + 5] + b"!" + dll[BLOCK + 5:]
+        self.package, _ = make_package([("Paks/pak.pak", new_pak, 0), ("Bin/game.dll", new_dll, 8)])
+        self.pkg_path = self.root / "new.msix"
+        self.pkg_path.write_bytes(self.package)
+        md.write_index(str(self.pkg_path), str(self.root / "new.msix.idx"))
+        self.index = md.read_index((self.root / "new.msix.idx").read_bytes())
+        self.logs = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def build(self, index):
+        src = FileRange(self.package)
+        _, _, digest = md.build(None, str(self.part), str(self.game), {}, None,
+                                lambda f, *a: self.logs.append(f % a), src, index)
+        self.assertEqual(self.part.read_bytes(), self.package)
+        self.assertEqual(digest, b64sha(self.package))
+        self.part.unlink()
+        return src.fetched
+
+    def test_finds_what_moved(self):
+        without = self.build(None)
+        with_index = self.build(self.index)
+        self.assertGreater(without, 55 * BLOCK)
+        # The blocks around the two edits, and the footprint.
+        self.assertLess(with_index, 8 * BLOCK)
+
+    def test_round_trip(self):
+        self.assertEqual(self.index["sha256"], b64sha(self.package))
+        self.assertEqual(self.index["size"], len(self.package))
+        self.assertEqual(set(self.index["files"]), {"Paks/pak.pak", "Bin/game.dll"})
+        for name, (size, chunks) in self.index["files"].items():
+            self.assertEqual(sum(ln for _, ln, _ in chunks), size)
+            self.assertTrue(all(ln <= md.CHUNKING["max"] for _, ln, _ in chunks))
+
+    def test_an_index_for_another_package(self):
+        self.index["size"] += 1
+        self.build(self.index)
+        self.assertTrue(any("another package" in line for line in self.logs))
+
+    def test_a_wrong_hash_in_the_index(self):
+        size, chunks = self.index["files"]["Paks/pak.pak"]
+        off, ln, _ = chunks[20]
+        chunks[20] = (off, ln, b"\0" * 8)
+        # Some blocks are fetched, not wrongly made: still the exact package.
+        self.build(self.index)
+
+    def test_garbage(self):
+        for data in (b"", b"MWDELTA1", b"MWDELTA1" + zlib.compress(b"\xff" * 10), os.urandom(100)):
+            with self.assertRaises(md.DeltaError):
+                md.read_index(data)
+        data = (self.root / "new.msix.idx").read_bytes()
+        raw = zlib.decompress(data[8:])
+        with self.assertRaises(md.DeltaError):
+            md.read_index(data[:8] + zlib.compress(raw[:-5]))
+
+    def test_chunks_resynchronise(self):
+        data = rnd(2 << 20, 14)
+        a = {d for _, _, d in md.chunks(io.BytesIO(data), md.CHUNKING)}
+        b = list(md.chunks(io.BytesIO(b"xyz" + data), md.CHUNKING))
+        self.assertGreater(sum(ln for _, ln, d in b if d in a), len(data) - 2 * md.CHUNKING["max"])
+
+    def test_chunks_across_reads(self):
+        data = rnd(3 << 20, 15)
+        whole = list(md.chunks(io.BytesIO(data), md.CHUNKING))
+        window = md.WINDOW
+        md.WINDOW = 100000
+        try:
+            self.assertEqual(list(md.chunks(io.BytesIO(data), md.CHUNKING)), whole)
+        finally:
+            md.WINDOW = window
+
+
+class Updater(unittest.TestCase):
+    """mywhoosh-update.py's side: where the index comes from, and when not to use it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        os.environ["MYWHOOSH_SHIM_LOG"] = str(self.root / "log")
+        spec = importlib.util.spec_from_file_location("updater", str(HERE.parent / "mywhoosh-update.py"))
+        self.up = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.up)
+        package, _ = make_package([("a.bin", rnd(4 * BLOCK, 21), 0)])
+        self.pkg = self.root / "Pkg_1.0.0.0_x64.msix"
+        self.pkg.write_bytes(package)
+        self.digest = b64sha(package)
+        (self.root / "idx").mkdir()
+        md.write_index(str(self.pkg), str(self.root / "idx" / (self.pkg.name + ".idx")))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_from_a_directory(self):
+        index = self.up.fetch_index(md, str(self.root / "idx"), self.pkg, self.digest)
+        self.assertEqual(index["sha256"], self.digest)
+
+    def test_for_another_package(self):
+        self.assertIsNone(self.up.fetch_index(md, str(self.root / "idx"), self.pkg, b64sha(b"other")))
+
+    def test_missing(self):
+        self.assertIsNone(self.up.fetch_index(md, str(self.root / "nowhere"), self.pkg, self.digest))
+        self.assertIsNone(self.up.fetch_index(md, None, self.pkg, self.digest))
 
 
 class Http(unittest.TestCase):
