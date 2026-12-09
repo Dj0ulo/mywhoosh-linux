@@ -80,6 +80,7 @@ cp -f bleshim/build/Windows.dll \
       bleshim/blehelper.py \
       lutris/mywhoosh-ble.sh \
       lutris/mywhoosh-update.py \
+      lutris/msixdelta.py \
       allowed_signers \
       "$stage/"
 chmod +x "$stage/blehelper.py" "$stage/mywhoosh-ble.sh" "$stage/mywhoosh-update.py" "$stage/register-store.py"
