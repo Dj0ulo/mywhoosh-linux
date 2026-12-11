@@ -1,0 +1,46 @@
+# Build the MyWhoosh Flatpaks (standard + HD) with flatpak-builder.
+#
+# Manual only, for now: the trigger is workflow_dispatch.  The two editions
+# build in parallel (Wine is compiled per app-id, so each does its own Wine
+# build, but only once -- see the cache-key note below).
+name: Build Flatpak
+
+on:
+  workflow_dispatch:
+
+jobs:
+  flatpak:
+    name: "Flatpak (${{ matrix.edition.key }})"
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
+      options: --privileged
+    strategy:
+      fail-fast: false
+      matrix:
+        edition:
+          - key: standard
+            id: io.github.dj0ulo.MyWhoosh
+            manifest: io.github.dj0ulo.MyWhoosh.yml
+            bundle: MyWhoosh.flatpak
+          - key: hd
+            id: io.github.dj0ulo.MyWhoosh.HD
+            manifest: io.github.dj0ulo.MyWhoosh.HD.yml
+            bundle: MyWhoosh.HD.flatpak
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: ${{ matrix.edition.bundle }}
+          manifest-path: flatpak/${{ matrix.edition.manifest }}
+          # A fixed key, deliberately NOT github.sha and NOT a manifest hash:
+          # the whole .flatpak-builder cache is restored on every run, and
+          # flatpak-builder's own content-addressing reuses the unchanged
+          # wine-staging module while rebuilding only what changed.  So Wine is
+          # recompiled only when the wine-staging module itself changes (its
+          # pinned source sha256), never on a mere bleshim/dxvk/run.sh change.
+          cache-key: flatpak-builder-${{ matrix.edition.key }}
+          arch: x86_64
+          verbose: true
