@@ -1,0 +1,152 @@
+id: io.github.dj0ulo.MyWhoosh
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: run.sh
+
+# wine-staging 11.20, built from source -- the exact wine the container and the
+# Lutris installs use, which runs MyWhoosh's VC++ redistributable where the
+# Flathub wine (stable 11.0) fails with "Invalid handle".  The mingw-w64 SDK
+# extension builds the 32-bit and 64-bit PE DLLs (WOW64).
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.mingw-w64
+
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --share=network
+  - --share=ipc
+  - --system-talk-name=org.bluez
+  - --system-talk-name=org.freedesktop.Avahi
+  - --talk-name=org.freedesktop.Notifications
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - /share/doc
+  - '*.a'
+  - '*.la'
+
+modules:
+  # Wine Staging 11.20: wine 11.20 source + the staging patchset, applied and
+  # built as WineHQ build their own Flatpak (multiarch WOW64 via mingw-w64).
+  # Samba/krb5/ODBC/OpenCL are deliberately omitted: the game needs none of
+  # them, and each would only add build time and attack surface.
+  - name: wine-staging
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/mingw-w64/bin
+    build-commands:
+      - ./wine-staging/staging/patchinstall.py --destdir="${PWD}" --all
+      - ./configure --prefix=/app --libdir=/app/lib --enable-archs=i386,x86_64 --disable-winemenubuilder --disable-tests
+      - make -j$FLATPAK_BUILDER_N_JOBS
+      - make install LDCONFIG=/bin/true UPDATE_DESKTOP_DATABASE=/bin/true INSTALL_PROGRAM_FLAGS=-s
+    sources:
+      - type: archive
+        url: https://dl.winehq.org/wine/source/11.x/wine-11.20.tar.xz
+        sha256: eac8ca448f9c0087f963026b4dc276d1e2b7fbb64056edc093e59bbb7e56fe28
+        strip-components: 1
+      - type: archive
+        url: https://github.com/wine-staging/wine-staging/archive/refs/tags/v11.20.tar.gz
+        sha256: e383e43450c55fe476b7b33e83121af9295741bc43551204604cecd603a41014
+        dest: wine-staging
+        strip-components: 1
+
+  # Wine's own .NET runtime, the version wine-staging 11.20's mscoree asks for
+  # (the container pins the same).  Placed in the shared location, so creating
+  # a prefix neither downloads it nor asks.
+  - name: wine-mono
+    buildsystem: simple
+    build-commands:
+      - mkdir -p ${FLATPAK_DEST}/share/wine/mono
+      - cp -a wine-mono-11.3.0 ${FLATPAK_DEST}/share/wine/mono/
+    sources:
+      - type: archive
+        url: https://dl.winehq.org/wine/wine-mono/11.3.0/wine-mono-11.3.0-x86.tar.xz
+        sha256: 54a1b0111c3fe4b785eae688af94d27e64995707ad648b6fee8000381b80d298
+        strip-components: 0
+
+  # The Bluetooth stack, as one versioned release archive (dist.sh): the two
+  # assemblies the game loads instead of WinRT, the export shim, the Store
+  # stub, the BlueZ helper, mywhoosh-ble.sh, the game updater and its pinned
+  # downloader.  The helper and the shim speak a private protocol, so they
+  # ship as one archive and stay one release.
+  - name: mywhoosh-bleshim
+    buildsystem: simple
+    build-commands:
+      - mkdir -p ${FLATPAK_DEST}/mywhoosh/bleshim
+      - cp -a -- * ${FLATPAK_DEST}/mywhoosh/bleshim/
+      - chmod +x ${FLATPAK_DEST}/mywhoosh/bleshim/blehelper.py
+      - chmod +x ${FLATPAK_DEST}/mywhoosh/bleshim/mywhoosh-ble.sh
+      - chmod +x ${FLATPAK_DEST}/mywhoosh/bleshim/mywhoosh-update.py
+      - chmod +x ${FLATPAK_DEST}/mywhoosh/bleshim/register-store.py
+    sources:
+      - type: archive
+        url: https://github.com/Dj0ulo/mywhoosh-linux/releases/download/v0.3.1/mywhoosh-bleshim-v0.3.1.tar.gz
+        sha256: 1d8cd2a0d2c0e7a5f2db33210011e51d79495f7ddff0dd65629d985e15d76283
+      # The Flatpak-aware launcher and updater (the MYWHOOSH_NO_FLATPAK_SPAWN
+      # and MYWHOOSH_PYTHONPATH handling) live in the checkout; overlay them on
+      # the release archive, which ships the same two files one release behind.
+      - type: file
+        path: ../lutris/mywhoosh-ble.sh
+        dest-filename: mywhoosh-ble.sh
+      - type: file
+        path: ../lutris/mywhoosh-update.py
+        dest-filename: mywhoosh-update.py
+
+  # DXVK, the version the container and the Lutris installers use.  run.sh
+  # copies the DLLs into the prefix's system32/syswow64 at each launch, as
+  # container/entrypoint.sh does.
+  - name: dxvk
+    buildsystem: simple
+    build-commands:
+      - mkdir -p ${FLATPAK_DEST}/mywhoosh/dxvk
+      - cp -a x64 ${FLATPAK_DEST}/mywhoosh/dxvk/
+      - cp -a x32 ${FLATPAK_DEST}/mywhoosh/dxvk/
+    sources:
+      - type: archive
+        url: https://github.com/doitsujin/dxvk/releases/download/v2.6.2/dxvk-2.6.2.tar.gz
+        sha256: 17761876556afd55736cb895d184f5a1c55d43350f1b1e3b129f8d28706d7992
+
+  # The helper's Python: dbus-python (BlueZ over D-Bus) and PyGObject (the GLib
+  # main loop), built against the SDK and installed into /app, which run.sh puts
+  # on PYTHONPATH for the runtime's python3.
+  - name: dbus-python
+    buildsystem: meson
+    config-opts:
+      - -Ddoc=disabled
+      - -Dtests=disabled
+    sources:
+      - type: archive
+        url: https://files.pythonhosted.org/packages/f3/cc/23f24bc7cbfec3a0ab508b7e11bc98837d77a91445d5f666a8545353a147/dbus_python-1.5.1.tar.gz
+        sha256: 57423cf87d09b7d084f420b55b737fe654c33339b06df77945620d97795c6ac4
+
+  - name: pygobject
+    buildsystem: meson
+    config-opts:
+      - -Dpycairo=disabled
+      - -Dtests=false
+    sources:
+      - type: archive
+        url: https://files.pythonhosted.org/packages/65/1e/d590f82e14db75945b03f6b63e0f19662e0340babd8f574fdb1bb5a015e2/pygobject-3.58.1.tar.gz
+        sha256: 4c80598ade17fbaa7798e01a25d0bf29ce109740786026a074c5c62bb3e79d23
+
+  - name: bundle-setup
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 run.sh ${FLATPAK_DEST}/bin/run.sh
+      - install -Dm644 io.github.dj0ulo.MyWhoosh.desktop ${FLATPAK_DEST}/share/applications/io.github.dj0ulo.MyWhoosh.desktop
+      - install -Dm644 io.github.dj0ulo.MyWhoosh.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.dj0ulo.MyWhoosh.metainfo.xml
+      - install -Dm644 io.github.dj0ulo.MyWhoosh.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.dj0ulo.MyWhoosh.svg
+    sources:
+      - type: file
+        path: run.sh
+      - type: file
+        path: io.github.dj0ulo.MyWhoosh.desktop
+      - type: file
+        path: io.github.dj0ulo.MyWhoosh.metainfo.xml
+      - type: file
+        path: io.github.dj0ulo.MyWhoosh.svg

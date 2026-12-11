@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=MyWhoosh
+Comment=Indoor cycling on Linux with Bluetooth trainer support
+Exec=io.github.dj0ulo.MyWhoosh
+Icon=io.github.dj0ulo.MyWhoosh
+Terminal=false
+Type=Application
+Categories=Game;Sports;
+Keywords=cycling;indoor;trainer;bike;mywhoosh;
