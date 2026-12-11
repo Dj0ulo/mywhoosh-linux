@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.dj0ulo.MyWhoosh</id>
+  <name>MyWhoosh</name>
+  <summary>Indoor cycling on Linux, with Bluetooth trainer and sensor support</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <developer id="io.github.dj0ulo">
+    <name>Dj0ulo</name>
+  </developer>
+  <url type="homepage">https://github.com/Dj0ulo/mywhoosh-linux</url>
+  <url type="vcs-browser">https://github.com/Dj0ulo/mywhoosh-linux</url>
+  <description>
+    <p>
+      Run MyWhoosh on Linux and connect your smart trainer, heart-rate strap and
+      other fitness sensors over Bluetooth. The game itself is downloaded from
+      the Microsoft Store on first launch and kept up to date automatically.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.dj0ulo.MyWhoosh.desktop</launchable>
+  <categories>
+    <category>Game</category>
+    <category>Sports</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.3.1" date="2026-12-08"/>
+  </releases>
+</component>

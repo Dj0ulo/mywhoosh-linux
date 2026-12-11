@@ -1,0 +1,142 @@
+id: io.github.dj0ulo.MyWhoosh.HD
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: run.sh
+
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.mingw-w64
+
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --share=network
+  - --share=ipc
+  - --system-talk-name=org.bluez
+  - --system-talk-name=org.freedesktop.Avahi
+  - --talk-name=org.freedesktop.Notifications
+  - --env=MYWHOOSH_EDITION=hd
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - /share/doc
+  - '*.a'
+  - '*.la'
+
+modules:
+  - name: wine-staging
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/mingw-w64/bin
+    build-commands:
+      - ./wine-staging/staging/patchinstall.py --destdir="${PWD}" --all
+      - ./configure --prefix=/app --libdir=/app/lib --enable-archs=i386,x86_64 --disable-winemenubuilder --disable-tests
+      - make -j$FLATPAK_BUILDER_N_JOBS
+      - make install LDCONFIG=/bin/true UPDATE_DESKTOP_DATABASE=/bin/true INSTALL_PROGRAM_FLAGS=-s
+    sources:
+      - type: archive
+        url: https://dl.winehq.org/wine/source/11.x/wine-11.20.tar.xz
+        sha256: eac8ca448f9c0087f963026b4dc276d1e2b7fbb64056edc093e59bbb7e56fe28
+        strip-components: 1
+      - type: archive
+        url: https://github.com/wine-staging/wine-staging/archive/refs/tags/v11.20.tar.gz
+        sha256: e383e43450c55fe476b7b33e83121af9295741bc43551204604cecd603a41014
+        dest: wine-staging
+        strip-components: 1
+
+  - name: wine-mono
+    buildsystem: simple
+    build-commands:
+      - mkdir -p ${FLATPAK_DEST}/share/wine/mono
+      - cp -a wine-mono-11.3.0 ${FLATPAK_DEST}/share/wine/mono/
+    sources:
+      - type: archive
+        url: https://dl.winehq.org/wine/wine-mono/11.3.0/wine-mono-11.3.0-x86.tar.xz
+        sha256: 54a1b0111c3fe4b785eae688af94d27e64995707ad648b6fee8000381b80d298
+        strip-components: 0
+
+  - name: mywhoosh-bleshim
+    buildsystem: simple
+    build-commands:
+      - mkdir -p ${FLATPAK_DEST}/mywhoosh/bleshim
+      - cp -a -- * ${FLATPAK_DEST}/mywhoosh/bleshim/
+      - chmod +x ${FLATPAK_DEST}/mywhoosh/bleshim/blehelper.py
+      - chmod +x ${FLATPAK_DEST}/mywhoosh/bleshim/mywhoosh-ble.sh
+      - chmod +x ${FLATPAK_DEST}/mywhoosh/bleshim/mywhoosh-update.py
+      - chmod +x ${FLATPAK_DEST}/mywhoosh/bleshim/register-store.py
+    sources:
+      - type: archive
+        url: https://github.com/Dj0ulo/mywhoosh-linux/releases/download/v0.3.1/mywhoosh-bleshim-v0.3.1.tar.gz
+        sha256: 1d8cd2a0d2c0e7a5f2db33210011e51d79495f7ddff0dd65629d985e15d76283
+      - type: file
+        path: ../lutris/mywhoosh-ble.sh
+        dest-filename: mywhoosh-ble.sh
+      - type: file
+        path: ../lutris/mywhoosh-update.py
+        dest-filename: mywhoosh-update.py
+
+  - name: dxvk
+    buildsystem: simple
+    build-commands:
+      - mkdir -p ${FLATPAK_DEST}/mywhoosh/dxvk
+      - cp -a x64 ${FLATPAK_DEST}/mywhoosh/dxvk/
+      - cp -a x32 ${FLATPAK_DEST}/mywhoosh/dxvk/
+    sources:
+      - type: archive
+        url: https://github.com/doitsujin/dxvk/releases/download/v2.6.2/dxvk-2.6.2.tar.gz
+        sha256: 17761876556afd55736cb895d184f5a1c55d43350f1b1e3b129f8d28706d7992
+
+  # MyWhoosh HD renders with Direct3D 12, which Lutris' vkd3d v2.14 crashes at
+  # startup; 3.0.1 does not (lutris/mywhoosh-hd.yml).  Only the 64-bit DLLs are
+  # needed -- the game is.
+  - name: vkd3d-proton
+    buildsystem: simple
+    build-commands:
+      - mkdir -p ${FLATPAK_DEST}/mywhoosh/vkd3d-proton
+      - cp -a x64 ${FLATPAK_DEST}/mywhoosh/vkd3d-proton/
+    sources:
+      - type: archive
+        archive-type: tar-zst
+        url: https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.0.1/vkd3d-proton-3.0.1.tar.zst
+        sha256: 3cf2315522af5e43605ef6d3c41dad91387040bf97199934f3f7ab76caaa2f0c
+
+  - name: dbus-python
+    buildsystem: meson
+    config-opts:
+      - -Ddoc=disabled
+      - -Dtests=disabled
+    sources:
+      - type: archive
+        url: https://files.pythonhosted.org/packages/f3/cc/23f24bc7cbfec3a0ab508b7e11bc98837d77a91445d5f666a8545353a147/dbus_python-1.5.1.tar.gz
+        sha256: 57423cf87d09b7d084f420b55b737fe654c33339b06df77945620d97795c6ac4
+
+  - name: pygobject
+    buildsystem: meson
+    config-opts:
+      - -Dpycairo=disabled
+      - -Dtests=false
+    sources:
+      - type: archive
+        url: https://files.pythonhosted.org/packages/65/1e/d590f82e14db75945b03f6b63e0f19662e0340babd8f574fdb1bb5a015e2/pygobject-3.58.1.tar.gz
+        sha256: 4c80598ade17fbaa7798e01a25d0bf29ce109740786026a074c5c62bb3e79d23
+
+  - name: bundle-setup
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 run.sh ${FLATPAK_DEST}/bin/run.sh
+      - install -Dm644 io.github.dj0ulo.MyWhoosh.HD.desktop ${FLATPAK_DEST}/share/applications/io.github.dj0ulo.MyWhoosh.HD.desktop
+      - install -Dm644 io.github.dj0ulo.MyWhoosh.HD.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.dj0ulo.MyWhoosh.HD.metainfo.xml
+      - install -Dm644 io.github.dj0ulo.MyWhoosh.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.dj0ulo.MyWhoosh.HD.svg
+    sources:
+      - type: file
+        path: run.sh
+      - type: file
+        path: io.github.dj0ulo.MyWhoosh.HD.desktop
+      - type: file
+        path: io.github.dj0ulo.MyWhoosh.HD.metainfo.xml
+      - type: file
+        path: io.github.dj0ulo.MyWhoosh.svg
