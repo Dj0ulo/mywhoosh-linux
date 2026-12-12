@@ -17,6 +17,13 @@ jobs:
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
       options: --privileged
+      # Updating the runtimes that ship inside the image renames directories
+      # across overlayfs layers and fails with "Invalid cross-device link"
+      # (flatpak/flatpak-github-actions#267).  An anonymous volume is filled
+      # from the image but lives on one filesystem, so the update's renames
+      # stay within it.
+      volumes:
+        - /var/lib/flatpak
     strategy:
       fail-fast: false
       matrix:
