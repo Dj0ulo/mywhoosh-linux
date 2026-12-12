@@ -8,7 +8,8 @@ from BlueZ, exactly as the container and Lutris installs do.
 | `io.github.dj0ulo.MyWhoosh.yml` | The standard edition: wine-staging 11.20, wine-mono, DXVK, the Bluetooth stack, and `run.sh` |
 | `io.github.dj0ulo.MyWhoosh.HD.yml` | The same for MyWhoosh HD: a different store id, and vkd3d-proton for its Direct3D 12 rendering |
 | `run.sh` | The entry point (adaptation of `container/entrypoint.sh`): creates the prefix, installs the game from the Microsoft Store on first launch, runs `mywhoosh-ble.sh start`, the game, `stop` |
-| `*.desktop`, `*.metainfo.xml`, `*.svg` | Desktop integration (two entries: MyWhoosh and MyWhoosh HD) |
+| `*.desktop`, `*.metainfo.xml`, `*.svg` | Desktop integration (two entries: MyWhoosh and MyWhoosh HD) and the app icon |
+| `inhibit.py` | Inhibits screen lock and suspend through the XDG portal while the game runs |
 | `build.sh` | `flatpak-builder` wrapper: `./build.sh [standard\|hd] [--bundle]` |
 
 ## Build and run
@@ -58,6 +59,12 @@ Bluetooth and network devices are unaffected.
 
 ## Notes for maintainers
 
+- The app icon (`io.github.dj0ulo.MyWhoosh.svg`) is **original artwork** — not
+  MyWhoosh's logo — deliberately, to avoid shipping their trademark. Keep it
+  that way.
+- The versions pinned in both manifests: wine-staging 11.20, wine-mono 11.3.0,
+  DXVK 2.6.2, vkd3d-proton 3.0.1, and the `mywhoosh-bleshim` release archive
+  (v0.3.1). Bump them together, in step with a `../dist.sh` release.
 - `run.sh` sets `MYWHOOSH_NO_FLATPAK_SPAWN=1` and `MYWHOOSH_PYTHONPATH` so
   `mywhoosh-ble.sh` and the helper run in-sandbox against BlueZ instead of
   escaping to the host (see `../lutris/mywhoosh-ble.sh`).
