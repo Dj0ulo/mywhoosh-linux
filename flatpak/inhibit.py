@@ -55,7 +55,9 @@ def main():
     try:
         import dbus
         import dbus.mainloop.glib
-        from gi.repository import GLib
+        import gi
+        gi.require_version("GLibUnix", "2.0")
+        from gi.repository import GLib, GLibUnix
     except Exception as e:
         say("no dbus-python/PyGObject (%s) -- not inhibiting" % e)
         return
@@ -122,8 +124,10 @@ def main():
         req = bus.get_object(BUS, handle)
         req.connect_to_signal("Response", on_response, dbus_interface=REQUEST_IFACE)
 
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, on_term)
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, on_term)
+        # GLib.unix_signal_add is deprecated in the newer GLib the Flatpak's
+        # runtime ships; GLibUnix.signal_add is its replacement.
+        GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, on_term)
+        GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, on_term)
         # One-shot warning only: the response normally arrives in milliseconds.
         # Do not quit on it -- holding on is harmless, SIGTERM ends it either way.
         def late():
