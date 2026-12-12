@@ -1,0 +1,65 @@
+# Compile Wine once into io.github.dj0ulo.MyWhoosh.BaseApp and publish it as an
+# OCI image on ghcr.io, so the editions workflow can install it without ever
+# recompiling Wine.
+#
+# Triggered manually, or automatically when the base-app manifest changes (i.e.
+# when the pinned Wine version is bumped).  Uses github.repository_owner, so it
+# works in any fork and, after a merge, under the upstream repository.
+name: Build Base App
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  baseapp:
+    name: Base app (Wine)
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
+      options: --privileged
+      # An anonymous volume so the runtimes that ship inside the image can be
+      # updated (flatpak/flatpak-github-actions#267).
+      volumes:
+        - /var/lib/flatpak
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Wine is the slow part; cache the flatpak-builder state dir, keyed on the
+      # base-app manifest so Wine is recompiled only when its pinned source
+      # changes (a cache miss just means one ~40 min build).
+      - name: Restore the Wine build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-baseapp-${{ hashFiles('flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml') }}
+
+      - name: Install skopeo
+        run: dnf install -y skopeo
+
+      - name: Build and export the base app to OCI
+        run: |
+          flatpak-builder --repo=repo --disable-rofiles-fuse --install-deps-from=flathub \
+            --default-branch=master --arch=x86_64 \
+            --state-dir .flatpak-builder flatpak_app \
+            flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml
+          flatpak build-bundle --oci repo baseapp.oci io.github.dj0ulo.MyWhoosh.BaseApp master
+
+      - name: Save the Wine build cache
+        uses: actions/cache/save@v4
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-baseapp-${{ hashFiles('flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml') }}
+
+      - name: Push the OCI image to ghcr.io
+        run: |
+          skopeo copy --dest-creds "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" \
+            oci:baseapp.oci \
+            docker://ghcr.io/${{ github.repository_owner }}/mywhoosh-baseapp:master

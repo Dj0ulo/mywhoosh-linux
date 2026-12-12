@@ -5,8 +5,9 @@ from BlueZ, exactly as the container and Lutris installs do.
 
 | File | What it is |
 |---|---|
-| `io.github.dj0ulo.MyWhoosh.yml` | The standard edition: wine-staging 11.20, wine-mono, DXVK, the Bluetooth stack, and `run.sh` |
-| `io.github.dj0ulo.MyWhoosh.HD.yml` | The same for MyWhoosh HD: a different store id, and vkd3d-proton for its Direct3D 12 rendering |
+| `io.github.dj0ulo.MyWhoosh.BaseApp.yml` | The base app: wine-staging 11.20, wine-mono and DXVK — built once, shared by both editions |
+| `io.github.dj0ulo.MyWhoosh.yml` | The standard edition (builds on the base app): the Bluetooth stack and `run.sh` |
+| `io.github.dj0ulo.MyWhoosh.HD.yml` | MyWhoosh HD (builds on the base app): a different store id, plus vkd3d-proton for its Direct3D 12 rendering |
 | `run.sh` | The entry point (adaptation of `container/entrypoint.sh`): creates the prefix, installs the game from the Microsoft Store on first launch, runs `mywhoosh-ble.sh start`, the game, `stop` |
 | `*.desktop`, `*.metainfo.xml`, `*.svg` | Desktop integration (two entries: MyWhoosh and MyWhoosh HD) and the app icon |
 | `inhibit.py` | Inhibits screen lock and suspend through the XDG portal while the game runs |
@@ -31,8 +32,8 @@ The game's launcher runs the bundled VC++ redistributable on first launch. The
 Flathub Wine (`org.winehq.Wine`) is stable **11.0**, whose WiX bootstrapper
 fails under Wine with "Invalid handle" — a pop-up that stops the game. The
 container and Lutris installs run **wine-staging 11.20**, which does not. So the
-manifests build wine-staging 11.20 from source (wine 11.20 + the staging
-patchset, multiarch WOW64 via the `mingw-w64` SDK extension) and pin wine-mono
+base app builds wine-staging 11.20 from source (wine 11.20 + the staging
+patchset, multiarch WOW64 via the `mingw-w64` SDK extension) and pins wine-mono
 11.3.0, matching `container/Dockerfile` exactly. Samba, krb5, ODBC and OpenCL are
 omitted — the game needs none of them.
 
@@ -62,9 +63,10 @@ Bluetooth and network devices are unaffected.
 - The app icon (`io.github.dj0ulo.MyWhoosh.svg`) is **original artwork** — not
   MyWhoosh's logo — deliberately, to avoid shipping their trademark. Keep it
   that way.
-- The versions pinned in both manifests: wine-staging 11.20, wine-mono 11.3.0,
-  DXVK 2.6.2, vkd3d-proton 3.0.1, and the `mywhoosh-bleshim` release archive
-  (v0.3.1). Bump them together, in step with a `../dist.sh` release.
+- The versions pinned in the base-app manifest: wine-staging 11.20, wine-mono
+  11.3.0, DXVK 2.6.2, and (in the HD manifest) vkd3d-proton 3.0.1, plus the
+  `mywhoosh-bleshim` release archive (v0.3.1). Bump them together, in step with
+  a `../dist.sh` release.
 - `run.sh` sets `MYWHOOSH_NO_FLATPAK_SPAWN=1` and `MYWHOOSH_PYTHONPATH` so
   `mywhoosh-ble.sh` and the helper run in-sandbox against BlueZ instead of
   escaping to the host (see `../lutris/mywhoosh-ble.sh`).
@@ -73,5 +75,5 @@ Bluetooth and network devices are unaffected.
   archive, so the Flatpak-aware changes are included without a release.
 - `MYWHOOSH_SELF_UPDATE=0`: the Flatpak's own update replaces the Bluetooth
   stack, so `mywhoosh-ble.sh` must not.
-- Wine is recompiled per app-id (flatpak-builder keys its cache on the app),
-  so the two editions each do a full Wine build; CI can run them in parallel.
+- Wine lives in the base app, so it is compiled once; the editions only rebuild
+  the Bluetooth stack, the helper's Python and the launcher, which is fast.

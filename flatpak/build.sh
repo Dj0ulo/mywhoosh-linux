@@ -6,8 +6,11 @@
 #   ./build.sh hd           just MyWhoosh HD
 #   ./build.sh --bundle     also write flatpak/*.flatpak bundles
 #
+# Wine is built once into io.github.dj0ulo.MyWhoosh.BaseApp, which the two
+# editions use as their base, so this always builds the base app first.
+#
 # Needs flatpak-builder.  The script installs org.freedesktop.Platform 26.08,
-# its SDK and org.winehq.Wine (stable-26.08) from Flathub if they are missing.
+# its SDK and the mingw-w64 extension from Flathub if they are missing.
 set -e
 cd "$(dirname "$0")"
 
@@ -34,16 +37,22 @@ for ref in org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08 org.freede
     }
 done
 
+# The base app (Wine) must be installed before the editions can build against
+# it, whatever edition is asked for.
+say "building the base app (Wine)"
+flatpak-builder --force-clean --user --install --install-deps-from=flathub \
+    build-baseapp io.github.dj0ulo.MyWhoosh.BaseApp.yml
+
 build_one() {   # <id> <manifest>
-    local id="$1" manifest="$2" dir="build"
+    local id="$1" manifest="$2"
     say "building $id"
-    flatpak-builder --force-clean --user --install-deps-from=flathub \
-        "$dir" "$manifest"
+    flatpak-builder --force-clean --user --install \
+        build "$manifest"
     if [ "$bundle" = 1 ]; then
         mkdir -p repo
-        flatpak build-export repo "$dir"
+        flatpak build-export repo build
         flatpak build-bundle repo "$id.flatpak" "$id"
-        say "wrote $id.flatpak"
+        say "wrote $id.flatpak (needs io.github.dj0ulo.MyWhoosh.BaseApp installed)"
     fi
 }
 
