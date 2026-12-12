@@ -41,8 +41,13 @@ jobs:
           path: .flatpak-builder
           key: flatpak-builder-baseapp-${{ hashFiles('flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml') }}
 
-      - name: Install skopeo
-        run: dnf install -y skopeo
+      # crane is a single static binary (the freedesktop SDK container has no
+      # package manager); it pushes/pulls the OCI image layout flatpak emits.
+      - name: Download crane
+        run: |
+          curl -fsSL https://github.com/google/go-containerregistry/releases/latest/download/go-containerregistry_Linux_x86_64.tar.gz \
+            | tar xz crane
+          chmod +x crane
 
       - name: Build and export the base app to OCI
         run: |
@@ -60,6 +65,6 @@ jobs:
 
       - name: Push the OCI image to ghcr.io
         run: |
-          skopeo copy --dest-creds "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" \
-            oci:baseapp.oci \
-            docker://ghcr.io/${{ github.repository_owner }}/mywhoosh-baseapp:master
+          ./crane auth login ghcr.io -u "${{ github.actor }}" -p "${{ secrets.GITHUB_TOKEN }}"
+          ./crane push baseapp.oci \
+            ghcr.io/${{ github.repository_owner }}/mywhoosh-baseapp:master

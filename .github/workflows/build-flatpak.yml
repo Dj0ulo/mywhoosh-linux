@@ -26,14 +26,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install skopeo
-        run: dnf install -y skopeo
+      # crane is a single static binary (the freedesktop SDK container has no
+      # package manager); it pulls the OCI image flatpak installs.
+      - name: Download crane
+        run: |
+          curl -fsSL https://github.com/google/go-containerregistry/releases/latest/download/go-containerregistry_Linux_x86_64.tar.gz \
+            | tar xz crane
+          chmod +x crane
 
       - name: Install the base app from ghcr.io
         run: |
-          skopeo copy --src-creds "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" \
-            docker://ghcr.io/${{ github.repository_owner }}/mywhoosh-baseapp:master \
-            oci:baseapp.oci
+          ./crane auth login ghcr.io -u "${{ github.actor }}" -p "${{ secrets.GITHUB_TOKEN }}"
+          ./crane pull --format oci \
+            ghcr.io/${{ github.repository_owner }}/mywhoosh-baseapp:master baseapp.oci
           flatpak install -y --oci baseapp.oci
 
       # The editions are fast (no Wine); build, install and bundle each.
