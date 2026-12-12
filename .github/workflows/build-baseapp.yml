@@ -41,13 +41,15 @@ jobs:
           path: .flatpak-builder
           key: flatpak-builder-baseapp-${{ hashFiles('flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml') }}
 
-      # crane is a single static binary (the freedesktop SDK container has no
-      # package manager); it pushes/pulls the OCI image layout flatpak emits.
-      - name: Download crane
+      # regctl is a single static binary (the freedesktop SDK container has no
+      # package manager); it copies the OCI image layout flatpak emits.  The
+      # credentials are passed inline with --host, never written to a config
+      # file, and the image path is lowercased (ghcr.io requires it).
+      - name: Download regctl
         run: |
-          curl -fsSL https://github.com/google/go-containerregistry/releases/latest/download/go-containerregistry_Linux_x86_64.tar.gz \
-            | tar xz crane
-          chmod +x crane
+          curl -fsSL https://github.com/regclient/regclient/releases/latest/download/regctl-linux-amd64 \
+            -o regctl
+          chmod +x regctl
 
       - name: Build and export the base app to OCI
         run: |
@@ -65,6 +67,7 @@ jobs:
 
       - name: Push the OCI image to ghcr.io
         run: |
-          ./crane auth login ghcr.io -u "${{ github.actor }}" -p "${{ secrets.GITHUB_TOKEN }}"
-          ./crane push baseapp.oci \
-            ghcr.io/${{ github.repository_owner }}/mywhoosh-baseapp:master
+          ./regctl image copy \
+            --host "reg=ghcr.io,user=${{ github.actor }},pass=${{ secrets.GITHUB_TOKEN }}" \
+            ocidir://baseapp.oci \
+            ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mywhoosh-baseapp:master
