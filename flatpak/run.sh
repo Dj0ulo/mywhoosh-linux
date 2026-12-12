@@ -87,11 +87,13 @@ fi
 # until a foreground child returns -- and a 2 GB download is a long time to
 # ignore Ctrl-C.
 child=
+INHIBIT_PID=
 # Both run from the traps below, which shellcheck cannot follow.
 # shellcheck disable=SC2317,SC2329
 cleanup() {
     trap - EXIT
     [ -x "$BLE" ] && "$BLE" stop
+    [ -n "$INHIBIT_PID" ] && kill "$INHIBIT_PID" 2>/dev/null
 }
 # shellcheck disable=SC2317,SC2329
 on_signal() {
@@ -186,6 +188,14 @@ run "$BLE" start
 export WINEDLLOVERRIDES="$WINEDLLOVERRIDES;$overrides"
 say "starting MyWhoosh ($EDITION)"
 cd "$GAME" || die "$GAME is missing"
+
+# ------------------------------------------------------------ screen lock/suspend
+# The game under Wine does not inhibit the session, so a ride would end in a
+# locked or sleeping machine.  Ask the XDG portal to inhibit idle and suspend
+# for the game's duration; cleanup() SIGTERMs it afterwards.
+python3 "${MYWHOOSH_INHIBIT:-/app/mywhoosh/inhibit.py}" &
+INHIBIT_PID=$!
+
 # MyWhoosh.exe starts the shipping binary and may return before it does, so
 # the game is over when the last Wine process is: wineserver -w waits for that.
 run wine MyWhoosh.exe

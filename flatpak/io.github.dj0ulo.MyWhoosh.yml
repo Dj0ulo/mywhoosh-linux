@@ -138,12 +138,15 @@ modules:
     buildsystem: simple
     build-commands:
       - install -Dm755 run.sh ${FLATPAK_DEST}/bin/run.sh
+      - install -Dm755 inhibit.py ${FLATPAK_DEST}/mywhoosh/inhibit.py
       - install -Dm644 io.github.dj0ulo.MyWhoosh.desktop ${FLATPAK_DEST}/share/applications/io.github.dj0ulo.MyWhoosh.desktop
       - install -Dm644 io.github.dj0ulo.MyWhoosh.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.dj0ulo.MyWhoosh.metainfo.xml
       - install -Dm644 io.github.dj0ulo.MyWhoosh.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.dj0ulo.MyWhoosh.svg
     sources:
       - type: file
         path: run.sh
+      - type: file
+        path: inhibit.py
       - type: file
         path: io.github.dj0ulo.MyWhoosh.desktop
       - type: file
