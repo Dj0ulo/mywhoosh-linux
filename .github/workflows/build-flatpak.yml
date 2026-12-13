@@ -6,9 +6,6 @@ name: Build Flatpak
 
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Build Base App"]
-    types: [completed]
   push:
     branches: [flatpak]
 
