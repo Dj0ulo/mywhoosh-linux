@@ -35,7 +35,7 @@ jobs:
       # base-app manifest so Wine is recompiled only when its pinned source
       # changes (a cache miss just means one ~40 min build).
       - name: Restore the Wine build cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .flatpak-builder
           key: flatpak-builder-baseapp-${{ hashFiles('flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml') }}
@@ -59,7 +59,7 @@ jobs:
           flatpak build-bundle --oci repo baseapp.oci io.github.dj0ulo.MyWhoosh.BaseApp master
 
       - name: Save the Wine build cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .flatpak-builder
           key: flatpak-builder-baseapp-${{ hashFiles('flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml') }}
@@ -68,5 +68,5 @@ jobs:
         run: |
           ./regctl image copy \
             --host "reg=ghcr.io,user=${{ github.actor }},pass=${{ secrets.GITHUB_TOKEN }}" \
-            ocidir://baseapp.oci \
+            ocidir://baseapp.oci:master \
             ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mywhoosh-baseapp:master

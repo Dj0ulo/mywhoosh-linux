@@ -41,7 +41,7 @@ jobs:
           ./regctl image copy \
             --host "reg=ghcr.io,user=${{ github.actor }},pass=${{ secrets.GITHUB_TOKEN }}" \
             ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mywhoosh-baseapp:master \
-            ocidir://baseapp.oci
+            ocidir://baseapp.oci:master
           flatpak install -y --oci baseapp.oci
 
       # The editions are fast (no Wine); build, install and bundle each.
@@ -62,7 +62,7 @@ jobs:
           flatpak build-bundle repo MyWhoosh.HD.flatpak io.github.dj0ulo.MyWhoosh.HD
 
       - name: Upload bundles
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: flatpak-bundles
           path: |
