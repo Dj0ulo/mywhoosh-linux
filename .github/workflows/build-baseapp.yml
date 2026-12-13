@@ -12,6 +12,7 @@ on:
   push:
     paths:
       - 'flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml'
+    branches: [flatpak]
 
 permissions:
   contents: read
