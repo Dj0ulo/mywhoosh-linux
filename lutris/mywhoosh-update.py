@@ -111,9 +111,12 @@ class Ui:
         self.title = title
         self.enabled = enabled and bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
         # The same detour as mywhoosh-ble.sh: inside a Flatpak, notify-send
-        # and zenity are the host's.
+        # and zenity are the host's -- except in a Flatpak of our own, which
+        # grants BlueZ on the system bus and bundles both, so nothing is
+        # spawned on the host (MYWHOOSH_NO_FLATPAK_SPAWN=1).
         self.host = []
-        if os.path.exists("/.flatpak-info") and shutil.which("flatpak-spawn"):
+        if (os.path.exists("/.flatpak-info") and shutil.which("flatpak-spawn")
+                and os.environ.get("MYWHOOSH_NO_FLATPAK_SPAWN") != "1"):
             self.host = ["flatpak-spawn", "--host"]
         self.env = {k: v for k, v in os.environ.items()
                     if k not in ("LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONHOME")}

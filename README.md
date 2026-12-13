@@ -6,9 +6,9 @@ your smart trainer and sensors.
 ## Prerequisites
 
 - A 64-bit Linux PC
-- [Podman](https://podman.io/) or [Docker](https://www.docker.com/) (for the
-  container install), **or** [Lutris](https://lutris.net/downloads/) (for the
-  Lutris install)
+- [Podman](https://podman.io/) or [Docker](https://www.docker.com/) (container
+  install), [Lutris](https://lutris.net/downloads/) (Lutris install), or
+  [Flatpak](https://flatpak.org/) with `flatpak-builder` (Flatpak install)
 - Bluetooth on your PC (or the **MyWhoosh Link** app on your phone)
 
 ## Install and Run
@@ -59,6 +59,26 @@ lutris -i https://github.com/Dj0ulo/mywhoosh-linux/releases/latest/download/mywh
 
 Once installed, launch MyWhoosh from Lutris like any other game. Game and patch
 updates are downloaded automatically when you start it.
+
+### Option 3: Flatpak
+
+The Flatpak is built from source (not yet on Flathub):
+
+```bash
+cd flatpak
+./build.sh            # build and install both editions (--user)
+```
+
+Then launch **MyWhoosh** or **MyWhoosh HD** from your app menu, or:
+
+```bash
+flatpak run de.kastenklicker.MyWhoosh      # MyWhoosh
+flatpak run de.kastenklicker.MyWhoosh.HD   # MyWhoosh HD
+```
+
+The first launch downloads the game. See
+[`flatpak/README.md`](flatpak/README.md) for what the build needs and how it
+differs from the other installs.
 
 ## Connecting Your Sensors
 

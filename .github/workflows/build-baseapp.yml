@@ -1,0 +1,90 @@
+# Compile Wine once into de.kastenklicker.MyWhoosh.BaseApp and publish it as an
+# OCI image on ghcr.io, so the editions workflow can install it without ever
+# recompiling Wine.
+#
+# Triggered manually, or automatically when the base-app manifest changes (i.e.
+# when the pinned Wine version is bumped).  Uses github.repository_owner, so it
+# works in any fork and, after a merge, under the upstream repository.
+name: Build Base App
+
+on:
+  # Manual trigger stays available to force a rebuild (e.g. cache invalidation).
+  workflow_dispatch:
+  push:
+    branches: [flatpak]
+    # Wine is compiled from this single manifest: its pinned source URLs,
+    # versions and hashes are the only things that affect the base app.  Filter
+    # on it so a push that only touches the editions, docs, etc. never spends
+    # ~40 minutes recompiling Wine.
+    paths:
+      - 'flatpak/de.kastenklicker.MyWhoosh.BaseApp.yml'
+
+permissions:
+  contents: read
+  packages: write
+
+# One run at a time: two overlapping runs would both try to save the same
+# flatpak-builder cache key, and actions/cache refuses that ("another job may
+# be creating this cache").
+concurrency:
+  group: baseapp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  baseapp:
+    name: Base app (Wine)
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
+      options: --privileged
+      # An anonymous volume so the runtimes that ship inside the image can be
+      # updated (flatpak/flatpak-github-actions#267).
+      volumes:
+        - /var/lib/flatpak
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Wine is the slow part; cache the flatpak-builder state dir, keyed on the
+      # base-app manifest so Wine is recompiled only when its pinned source
+      # changes (a cache miss just means one ~40 min build).
+      - name: Restore the Wine build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-baseapp-${{ hashFiles('flatpak/de.kastenklicker.MyWhoosh.BaseApp.yml') }}
+
+      # regctl is a single static binary (the freedesktop SDK container has no
+      # package manager); it copies the OCI image layout flatpak emits.  The
+      # credentials are passed inline with --host, never written to a config
+      # file, and the image path is lowercased (ghcr.io requires it).
+      - name: Download regctl
+        run: |
+          curl -fsSL https://github.com/regclient/regclient/releases/latest/download/regctl-linux-amd64 \
+            -o regctl
+          chmod +x regctl
+
+      - name: Build and export the base app to OCI
+        run: |
+          flatpak-builder --repo=repo --disable-rofiles-fuse --install-deps-from=flathub \
+            --default-branch=master --arch=x86_64 \
+            --state-dir .flatpak-builder flatpak_app \
+            flatpak/de.kastenklicker.MyWhoosh.BaseApp.yml
+          flatpak build-bundle --oci repo baseapp.oci de.kastenklicker.MyWhoosh.BaseApp master
+
+      - name: Save the Wine build cache
+        uses: actions/cache/save@v6
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-baseapp-${{ hashFiles('flatpak/de.kastenklicker.MyWhoosh.BaseApp.yml') }}
+
+      - name: Push the OCI image to ghcr.io
+        run: |
+          # flatpak tags the OCI image with the full ref
+          # (app/…/x86_64/master), which regctl rejects as a tag (slashes); the
+          # image config still carries org.flatpak.ref, so address it by digest.
+          DIGEST=$(python3 -c "import json; print(json.load(open('baseapp.oci/index.json'))['manifests'][0]['digest'])")
+          ./regctl image copy \
+            --host "reg=ghcr.io,user=${{ github.actor }},pass=${{ secrets.GITHUB_TOKEN }}" \
+            "ocidir://baseapp.oci@${DIGEST}" \
+            ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mywhoosh-baseapp:master

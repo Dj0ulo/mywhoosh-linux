@@ -1,0 +1,81 @@
+# Build the MyWhoosh Flatpaks (standard + HD).  Wine comes from the pre-built
+# base app (de.kastenklicker.MyWhoosh.BaseApp), published as an OCI image by the
+# build-baseapp workflow, so this workflow never compiles Wine and runs in a few
+# minutes.
+name: Build Flatpak
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [flatpak]
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: flatpak-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flatpak:
+    name: Flatpak
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
+      options: --privileged
+      volumes:
+        - /var/lib/flatpak
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # regctl is a single static binary (the freedesktop SDK container has no
+      # package manager); it copies the OCI image flatpak installs.  The
+      # credentials are passed inline with --host, never written to a config
+      # file, and the image path is lowercased (ghcr.io requires it).
+      - name: Download regctl
+        run: |
+          curl -fsSL https://github.com/regclient/regclient/releases/latest/download/regctl-linux-amd64 \
+            -o regctl
+          chmod +x regctl
+
+      - name: Install the base app from ghcr.io
+        run: |
+          # Write the image back into a local OCI layout with a plain tag; the
+          # flatpak ref (org.flatpak.ref) is preserved in the image config.
+          ./regctl image copy \
+            --host "reg=ghcr.io,user=${{ github.actor }},pass=${{ secrets.GITHUB_TOKEN }}" \
+            ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mywhoosh-baseapp:master \
+            ocidir://baseapp.oci:master
+          # `oci:` is the containers-transports(5) scheme flatpak install takes
+          # for an OCI image layout; the ref comes from the image's
+          # org.flatpak.ref label, not the (digest-addressed) tag.
+          flatpak install -y oci:baseapp.oci
+
+      # The editions are fast (no Wine); build, install and bundle each.
+      # The container has no machine-id, so rofiles-fuse cannot spawn; disable
+      # it exactly as the base-app workflow does.
+      - name: Build MyWhoosh
+        run: |
+          flatpak-builder --force-clean --disable-rofiles-fuse --install --repo=repo \
+            --default-branch=master --arch=x86_64 \
+            --state-dir .flatpak-builder flatpak_app \
+            flatpak/de.kastenklicker.MyWhoosh.yml
+          flatpak build-bundle repo MyWhoosh.flatpak de.kastenklicker.MyWhoosh
+
+      - name: Build MyWhoosh HD
+        run: |
+          flatpak-builder --force-clean --disable-rofiles-fuse --install --repo=repo \
+            --default-branch=master --arch=x86_64 \
+            --state-dir .flatpak-builder flatpak_app \
+            flatpak/de.kastenklicker.MyWhoosh.HD.yml
+          flatpak build-bundle repo MyWhoosh.HD.flatpak de.kastenklicker.MyWhoosh.HD
+
+      - name: Upload bundles
+        uses: actions/upload-artifact@v7
+        with:
+          name: flatpak-bundles
+          path: |
+            MyWhoosh.flatpak
+            MyWhoosh.HD.flatpak

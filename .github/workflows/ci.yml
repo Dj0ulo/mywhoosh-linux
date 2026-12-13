@@ -46,6 +46,17 @@ jobs:
               -m unittest discover -s bleshim/tests -v
           python3 -W error -m unittest discover -s patch/tests -v
 
+      # The Flatpak's helper script is not unit-tested (inhibit.py needs a
+      # session bus and an XDG portal); at least catch a syntax error or a
+      # regression to the GLib name the Flatpak's runtime deprecates.
+      - name: flatpak Python scripts
+        run: |
+          python3 -m py_compile flatpak/inhibit.py
+          if grep -nE 'GLib\.unix_signal_add\(' flatpak/inhibit.py; then
+            echo "GLib.unix_signal_add is deprecated in the Flatpak runtime; use GLibUnix.signal_add" >&2
+            exit 1
+          fi
+
       # The coverage check needs the game's WindowsConnectivity.dll; the newest
       # one committed as a fixture stands in for it.  Any member the game
       # references and the build does not implement fails here.

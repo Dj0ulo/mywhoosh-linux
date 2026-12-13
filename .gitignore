@@ -2,3 +2,11 @@ __pycache__/
 *.pyc
 build/
 downloads/
+.flatpak-builder/
+flatpak/build/
+flatpak/build-hd/
+flatpak/build-baseapp/
+flatpak/repo/
+flatpak/repo-hd/
+flatpak/*.flatpak
+flatpak/*.oci
