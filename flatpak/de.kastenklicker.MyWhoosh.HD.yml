@@ -1,13 +1,13 @@
-id: io.github.dj0ulo.MyWhoosh.HD
+id: de.kastenklicker.MyWhoosh.HD
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
-base: io.github.dj0ulo.MyWhoosh.BaseApp
+base: de.kastenklicker.MyWhoosh.BaseApp
 base-version: master
 command: run.sh
 
 # The Wine runtime (wine-staging 11.20, wine-mono, DXVK) lives in the base app
-# io.github.dj0ulo.MyWhoosh.BaseApp, so it is built once and shared by both
+# de.kastenklicker.MyWhoosh.BaseApp, so it is built once and shared by both
 # editions instead of being compiled per edition.
 
 finish-args:
@@ -98,17 +98,17 @@ modules:
     build-commands:
       - install -Dm755 run.sh ${FLATPAK_DEST}/bin/run.sh
       - install -Dm755 inhibit.py ${FLATPAK_DEST}/mywhoosh/inhibit.py
-      - install -Dm644 io.github.dj0ulo.MyWhoosh.HD.desktop ${FLATPAK_DEST}/share/applications/io.github.dj0ulo.MyWhoosh.HD.desktop
-      - install -Dm644 io.github.dj0ulo.MyWhoosh.HD.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.dj0ulo.MyWhoosh.HD.metainfo.xml
-      - install -Dm644 io.github.dj0ulo.MyWhoosh.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.dj0ulo.MyWhoosh.HD.svg
+      - install -Dm644 de.kastenklicker.MyWhoosh.HD.desktop ${FLATPAK_DEST}/share/applications/de.kastenklicker.MyWhoosh.HD.desktop
+      - install -Dm644 de.kastenklicker.MyWhoosh.HD.metainfo.xml ${FLATPAK_DEST}/share/metainfo/de.kastenklicker.MyWhoosh.HD.metainfo.xml
+      - install -Dm644 de.kastenklicker.MyWhoosh.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/de.kastenklicker.MyWhoosh.HD.svg
     sources:
       - type: file
         path: run.sh
       - type: file
         path: inhibit.py
       - type: file
-        path: io.github.dj0ulo.MyWhoosh.HD.desktop
+        path: de.kastenklicker.MyWhoosh.HD.desktop
       - type: file
-        path: io.github.dj0ulo.MyWhoosh.HD.metainfo.xml
+        path: de.kastenklicker.MyWhoosh.HD.metainfo.xml
       - type: file
-        path: io.github.dj0ulo.MyWhoosh.svg
+        path: de.kastenklicker.MyWhoosh.svg

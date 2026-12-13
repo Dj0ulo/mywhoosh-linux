@@ -1,4 +1,4 @@
-id: io.github.dj0ulo.MyWhoosh.BaseApp
+id: de.kastenklicker.MyWhoosh.BaseApp
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'
 sdk: org.freedesktop.Sdk

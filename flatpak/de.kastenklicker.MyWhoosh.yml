@@ -1,13 +1,13 @@
-id: io.github.dj0ulo.MyWhoosh
+id: de.kastenklicker.MyWhoosh
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
-base: io.github.dj0ulo.MyWhoosh.BaseApp
+base: de.kastenklicker.MyWhoosh.BaseApp
 base-version: master
 command: run.sh
 
 # The Wine runtime (wine-staging 11.20, wine-mono, DXVK) lives in the base app
-# io.github.dj0ulo.MyWhoosh.BaseApp, so it is built once and shared by both
+# de.kastenklicker.MyWhoosh.BaseApp, so it is built once and shared by both
 # editions instead of being compiled per edition.
 
 finish-args:
@@ -86,17 +86,17 @@ modules:
     build-commands:
       - install -Dm755 run.sh ${FLATPAK_DEST}/bin/run.sh
       - install -Dm755 inhibit.py ${FLATPAK_DEST}/mywhoosh/inhibit.py
-      - install -Dm644 io.github.dj0ulo.MyWhoosh.desktop ${FLATPAK_DEST}/share/applications/io.github.dj0ulo.MyWhoosh.desktop
-      - install -Dm644 io.github.dj0ulo.MyWhoosh.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.dj0ulo.MyWhoosh.metainfo.xml
-      - install -Dm644 io.github.dj0ulo.MyWhoosh.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.dj0ulo.MyWhoosh.svg
+      - install -Dm644 de.kastenklicker.MyWhoosh.desktop ${FLATPAK_DEST}/share/applications/de.kastenklicker.MyWhoosh.desktop
+      - install -Dm644 de.kastenklicker.MyWhoosh.metainfo.xml ${FLATPAK_DEST}/share/metainfo/de.kastenklicker.MyWhoosh.metainfo.xml
+      - install -Dm644 de.kastenklicker.MyWhoosh.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/de.kastenklicker.MyWhoosh.svg
     sources:
       - type: file
         path: run.sh
       - type: file
         path: inhibit.py
       - type: file
-        path: io.github.dj0ulo.MyWhoosh.desktop
+        path: de.kastenklicker.MyWhoosh.desktop
       - type: file
-        path: io.github.dj0ulo.MyWhoosh.metainfo.xml
+        path: de.kastenklicker.MyWhoosh.metainfo.xml
       - type: file
-        path: io.github.dj0ulo.MyWhoosh.svg
+        path: de.kastenklicker.MyWhoosh.svg

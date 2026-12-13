@@ -1,8 +1,8 @@
 [Desktop Entry]
-Name=MyWhoosh HD
+Name=MyWhoosh
 Comment=Indoor cycling on Linux with Bluetooth trainer support
 Exec=run.sh
-Icon=io.github.dj0ulo.MyWhoosh.HD
+Icon=de.kastenklicker.MyWhoosh
 Terminal=false
 Type=Application
 Categories=Game;Sports;

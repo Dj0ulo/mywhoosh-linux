@@ -1,5 +1,5 @@
 # Build the MyWhoosh Flatpaks (standard + HD).  Wine comes from the pre-built
-# base app (io.github.dj0ulo.MyWhoosh.BaseApp), published as an OCI image by the
+# base app (de.kastenklicker.MyWhoosh.BaseApp), published as an OCI image by the
 # build-baseapp workflow, so this workflow never compiles Wine and runs in a few
 # minutes.
 name: Build Flatpak
@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
   packages: read
+
+concurrency:
+  group: flatpak-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   flatpak:
@@ -38,6 +42,8 @@ jobs:
 
       - name: Install the base app from ghcr.io
         run: |
+          # Write the image back into a local OCI layout with a plain tag; the
+          # flatpak ref (org.flatpak.ref) is preserved in the image config.
           ./regctl image copy \
             --host "reg=ghcr.io,user=${{ github.actor }},pass=${{ secrets.GITHUB_TOKEN }}" \
             ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mywhoosh-baseapp:master \
@@ -50,16 +56,16 @@ jobs:
           flatpak-builder --force-clean --install --repo=repo \
             --default-branch=master --arch=x86_64 \
             --state-dir .flatpak-builder flatpak_app \
-            flatpak/io.github.dj0ulo.MyWhoosh.yml
-          flatpak build-bundle repo MyWhoosh.flatpak io.github.dj0ulo.MyWhoosh
+            flatpak/de.kastenklicker.MyWhoosh.yml
+          flatpak build-bundle repo MyWhoosh.flatpak de.kastenklicker.MyWhoosh
 
       - name: Build MyWhoosh HD
         run: |
           flatpak-builder --force-clean --install --repo=repo \
             --default-branch=master --arch=x86_64 \
             --state-dir .flatpak-builder flatpak_app \
-            flatpak/io.github.dj0ulo.MyWhoosh.HD.yml
-          flatpak build-bundle repo MyWhoosh.HD.flatpak io.github.dj0ulo.MyWhoosh.HD
+            flatpak/de.kastenklicker.MyWhoosh.HD.yml
+          flatpak build-bundle repo MyWhoosh.HD.flatpak de.kastenklicker.MyWhoosh.HD
 
       - name: Upload bundles
         uses: actions/upload-artifact@v7

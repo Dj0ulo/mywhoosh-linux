@@ -6,7 +6,7 @@
 #   ./build.sh hd           just MyWhoosh HD
 #   ./build.sh --bundle     also write flatpak/*.flatpak bundles
 #
-# Wine is built once into io.github.dj0ulo.MyWhoosh.BaseApp, which the two
+# Wine is built once into de.kastenklicker.MyWhoosh.BaseApp, which the two
 # editions use as their base, so this always builds the base app first.
 #
 # Needs flatpak-builder.  The script installs org.freedesktop.Platform 26.08,
@@ -41,7 +41,7 @@ done
 # it, whatever edition is asked for.
 say "building the base app (Wine)"
 flatpak-builder --force-clean --user --install --install-deps-from=flathub \
-    build-baseapp io.github.dj0ulo.MyWhoosh.BaseApp.yml
+    build-baseapp de.kastenklicker.MyWhoosh.BaseApp.yml
 
 build_one() {   # <id> <manifest>
     local id="$1" manifest="$2"
@@ -52,13 +52,13 @@ build_one() {   # <id> <manifest>
         mkdir -p repo
         flatpak build-export repo build
         flatpak build-bundle repo "$id.flatpak" "$id"
-        say "wrote $id.flatpak (needs io.github.dj0ulo.MyWhoosh.BaseApp installed)"
+        say "wrote $id.flatpak (needs de.kastenklicker.MyWhoosh.BaseApp installed)"
     fi
 }
 
 case "$edition" in
-all|standard) build_one io.github.dj0ulo.MyWhoosh io.github.dj0ulo.MyWhoosh.yml ;;
+all|standard) build_one de.kastenklicker.MyWhoosh de.kastenklicker.MyWhoosh.yml ;;
 esac
 case "$edition" in
-all|hd) build_one io.github.dj0ulo.MyWhoosh.HD io.github.dj0ulo.MyWhoosh.HD.yml ;;
+all|hd) build_one de.kastenklicker.MyWhoosh.HD de.kastenklicker.MyWhoosh.HD.yml ;;
 esac

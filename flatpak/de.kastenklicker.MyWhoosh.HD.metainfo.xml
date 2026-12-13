@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.dj0ulo.MyWhoosh.HD</id>
+  <id>de.kastenklicker.MyWhoosh.HD</id>
   <name>MyWhoosh HD</name>
   <summary>Indoor cycling on Linux, with Bluetooth trainer and sensor support</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MPL-2.0</project_license>
-  <developer id="io.github.dj0ulo">
-    <name>Dj0ulo</name>
+  <developer id="de.kastenklicker">
+    <name>KastenKlicker</name>
   </developer>
   <url type="homepage">https://github.com/Dj0ulo/mywhoosh-linux</url>
   <url type="vcs-browser">https://github.com/Dj0ulo/mywhoosh-linux</url>
@@ -17,7 +17,7 @@
       from the Microsoft Store on first launch and kept up to date automatically.
     </p>
   </description>
-  <launchable type="desktop-id">io.github.dj0ulo.MyWhoosh.HD.desktop</launchable>
+  <launchable type="desktop-id">de.kastenklicker.MyWhoosh.HD.desktop</launchable>
   <categories>
     <category>Game</category>
     <category>Sports</category>

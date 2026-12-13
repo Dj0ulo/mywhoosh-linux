@@ -5,9 +5,9 @@ from BlueZ, exactly as the container and Lutris installs do.
 
 | File | What it is |
 |---|---|
-| `io.github.dj0ulo.MyWhoosh.BaseApp.yml` | The base app: wine-staging 11.20, wine-mono and DXVK — built once, shared by both editions |
-| `io.github.dj0ulo.MyWhoosh.yml` | The standard edition (builds on the base app): the Bluetooth stack and `run.sh` |
-| `io.github.dj0ulo.MyWhoosh.HD.yml` | MyWhoosh HD (builds on the base app): a different store id, plus vkd3d-proton for its Direct3D 12 rendering |
+| `de.kastenklicker.MyWhoosh.BaseApp.yml` | The base app: wine-staging 11.20, wine-mono and DXVK — built once, shared by both editions |
+| `de.kastenklicker.MyWhoosh.yml` | The standard edition (builds on the base app): the Bluetooth stack and `run.sh` |
+| `de.kastenklicker.MyWhoosh.HD.yml` | MyWhoosh HD (builds on the base app): a different store id, plus vkd3d-proton for its Direct3D 12 rendering |
 | `run.sh` | The entry point (adaptation of `container/entrypoint.sh`): creates the prefix, installs the game from the Microsoft Store on first launch, runs `mywhoosh-ble.sh start`, the game, `stop` |
 | `*.desktop`, `*.metainfo.xml`, `*.svg` | Desktop integration (two entries: MyWhoosh and MyWhoosh HD) and the app icon |
 | `inhibit.py` | Inhibits screen lock and suspend through the XDG portal while the game runs |
@@ -18,8 +18,8 @@ from BlueZ, exactly as the container and Lutris installs do.
 ```sh
 cd flatpak
 ./build.sh            # build and install both editions (--user)
-flatpak run io.github.dj0ulo.MyWhoosh      # MyWhoosh
-flatpak run io.github.dj0ulo.MyWhoosh.HD   # MyWhoosh HD
+flatpak run de.kastenklicker.MyWhoosh      # MyWhoosh
+flatpak run de.kastenklicker.MyWhoosh.HD   # MyWhoosh HD
 ```
 
 The first launch downloads the game (about 2 GB, 4.5 GB for HD) into the app's
@@ -60,7 +60,7 @@ Bluetooth and network devices are unaffected.
 
 ## Notes for maintainers
 
-- The app icon (`io.github.dj0ulo.MyWhoosh.svg`) is **original artwork** — not
+- The app icon (`de.kastenklicker.MyWhoosh.svg`) is **original artwork** — not
   MyWhoosh's logo — deliberately, to avoid shipping their trademark. Keep it
   that way.
 - The versions pinned in the base-app manifest: wine-staging 11.20, wine-mono

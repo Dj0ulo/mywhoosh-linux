@@ -1,4 +1,4 @@
-# Compile Wine once into io.github.dj0ulo.MyWhoosh.BaseApp and publish it as an
+# Compile Wine once into de.kastenklicker.MyWhoosh.BaseApp and publish it as an
 # OCI image on ghcr.io, so the editions workflow can install it without ever
 # recompiling Wine.
 #
@@ -15,6 +15,13 @@ on:
 permissions:
   contents: read
   packages: write
+
+# One run at a time: two overlapping runs would both try to save the same
+# flatpak-builder cache key, and actions/cache refuses that ("another job may
+# be creating this cache").
+concurrency:
+  group: baseapp-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   baseapp:
@@ -38,7 +45,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .flatpak-builder
-          key: flatpak-builder-baseapp-${{ hashFiles('flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml') }}
+          key: flatpak-builder-baseapp-${{ hashFiles('flatpak/de.kastenklicker.MyWhoosh.BaseApp.yml') }}
 
       # regctl is a single static binary (the freedesktop SDK container has no
       # package manager); it copies the OCI image layout flatpak emits.  The
@@ -55,18 +62,22 @@ jobs:
           flatpak-builder --repo=repo --disable-rofiles-fuse --install-deps-from=flathub \
             --default-branch=master --arch=x86_64 \
             --state-dir .flatpak-builder flatpak_app \
-            flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml
-          flatpak build-bundle --oci repo baseapp.oci io.github.dj0ulo.MyWhoosh.BaseApp master
+            flatpak/de.kastenklicker.MyWhoosh.BaseApp.yml
+          flatpak build-bundle --oci repo baseapp.oci de.kastenklicker.MyWhoosh.BaseApp master
 
       - name: Save the Wine build cache
         uses: actions/cache/save@v6
         with:
           path: .flatpak-builder
-          key: flatpak-builder-baseapp-${{ hashFiles('flatpak/io.github.dj0ulo.MyWhoosh.BaseApp.yml') }}
+          key: flatpak-builder-baseapp-${{ hashFiles('flatpak/de.kastenklicker.MyWhoosh.BaseApp.yml') }}
 
       - name: Push the OCI image to ghcr.io
         run: |
+          # flatpak tags the OCI image with the full ref
+          # (app/…/x86_64/master), which regctl rejects as a tag (slashes); the
+          # image config still carries org.flatpak.ref, so address it by digest.
+          DIGEST=$(python3 -c "import json; print(json.load(open('baseapp.oci/index.json'))['manifests'][0]['digest'])")
           ./regctl image copy \
             --host "reg=ghcr.io,user=${{ github.actor }},pass=${{ secrets.GITHUB_TOKEN }}" \
-            ocidir://baseapp.oci:master \
+            "ocidir://baseapp.oci@${DIGEST}" \
             ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mywhoosh-baseapp:master

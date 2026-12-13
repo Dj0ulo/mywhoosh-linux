@@ -72,8 +72,8 @@ cd flatpak
 Then launch **MyWhoosh** or **MyWhoosh HD** from your app menu, or:
 
 ```bash
-flatpak run io.github.dj0ulo.MyWhoosh      # MyWhoosh
-flatpak run io.github.dj0ulo.MyWhoosh.HD   # MyWhoosh HD
+flatpak run de.kastenklicker.MyWhoosh      # MyWhoosh
+flatpak run de.kastenklicker.MyWhoosh.HD   # MyWhoosh HD
 ```
 
 The first launch downloads the game. See
