@@ -8,9 +8,16 @@
 name: Build Base App
 
 on:
+  # Manual trigger stays available to force a rebuild (e.g. cache invalidation).
   workflow_dispatch:
   push:
     branches: [flatpak]
+    # Wine is compiled from this single manifest: its pinned source URLs,
+    # versions and hashes are the only things that affect the base app.  Filter
+    # on it so a push that only touches the editions, docs, etc. never spends
+    # ~40 minutes recompiling Wine.
+    paths:
+      - 'flatpak/de.kastenklicker.MyWhoosh.BaseApp.yml'
 
 permissions:
   contents: read

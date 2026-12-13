@@ -48,12 +48,17 @@ jobs:
             --host "reg=ghcr.io,user=${{ github.actor }},pass=${{ secrets.GITHUB_TOKEN }}" \
             ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mywhoosh-baseapp:master \
             ocidir://baseapp.oci:master
-          flatpak install -y --oci baseapp.oci
+          # `oci:` is the containers-transports(5) scheme flatpak install takes
+          # for an OCI image layout; the ref comes from the image's
+          # org.flatpak.ref label, not the (digest-addressed) tag.
+          flatpak install -y oci:baseapp.oci
 
       # The editions are fast (no Wine); build, install and bundle each.
+      # The container has no machine-id, so rofiles-fuse cannot spawn; disable
+      # it exactly as the base-app workflow does.
       - name: Build MyWhoosh
         run: |
-          flatpak-builder --force-clean --install --repo=repo \
+          flatpak-builder --force-clean --disable-rofiles-fuse --install --repo=repo \
             --default-branch=master --arch=x86_64 \
             --state-dir .flatpak-builder flatpak_app \
             flatpak/de.kastenklicker.MyWhoosh.yml
@@ -61,7 +66,7 @@ jobs:
 
       - name: Build MyWhoosh HD
         run: |
-          flatpak-builder --force-clean --install --repo=repo \
+          flatpak-builder --force-clean --disable-rofiles-fuse --install --repo=repo \
             --default-branch=master --arch=x86_64 \
             --state-dir .flatpak-builder flatpak_app \
             flatpak/de.kastenklicker.MyWhoosh.HD.yml
