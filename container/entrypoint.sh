@@ -116,7 +116,9 @@ fi
 export WINEDLLOVERRIDES="mshtml=;winemenubuilder.exe="
 if [ ! -f "$WINEPREFIX/system.reg" ]; then
     say "creating the Wine prefix ($(wine --version))"
-    run wineboot --init || die "wineboot failed"
+    # A failed wineboot can still leave system.reg behind; without this the
+    # next launch would take the half-made prefix for a finished one.
+    run wineboot --init || { rm -f "$WINEPREFIX/system.reg"; die "wineboot failed"; }
     run wineserver -w
 fi
 
