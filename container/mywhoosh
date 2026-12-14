@@ -234,6 +234,12 @@ elif x11_ok; then
     say "display: X11 ($DISPLAY)"
     # The hostname too: an Xauthority cookie is filed under the host's name.
     args+=(-v /tmp/.X11-unix:/tmp/.X11-unix -e "DISPLAY=$DISPLAY" --hostname "$(uname -n)")
+    # The host's IPC namespace: winex11 hands the X server SysV shared-memory
+    # ids (MIT-SHM), which mean nothing -- or another process's segment -- in
+    # the container's own namespace.  The X server then fails X_ShmPutImage
+    # with BadValue, Xlib exits the process, and wineboot fails with "could
+    # not load kernel32.dll".  Wayland passes memfds, and needs none of this.
+    args+=(--ipc=host)
     xauth="${XAUTHORITY:-$HOME/.Xauthority}"
     if [ -f "$xauth" ]; then
         args+=(-v "$xauth:/tmp/.Xauthority:ro" -e XAUTHORITY=/tmp/.Xauthority)
