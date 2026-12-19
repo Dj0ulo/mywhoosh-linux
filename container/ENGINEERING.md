@@ -9,6 +9,7 @@ Technical reference for the container image, entrypoint, and host launcher.
 | `mywhoosh` | The host launcher: picks podman or docker, passes the display, sound, GPU and system bus, and runs the image on the edition's volume |
 | `Dockerfile` | The runtime: WineHQ wine-staging 11.20, wine-mono 11.3.0, DXVK 2.6.2, vkd3d-proton 3.0.1, python3 with `dbus` and `gi`, zenity, and one release archive |
 | `entrypoint.sh` | Inside the container: creates the prefix, installs the game the first time, `mywhoosh-ble.sh start`, the game, `mywhoosh-ble.sh stop` |
+| `test-launcher.sh` | Checks the launcher's choice of volume, container name and image cleanup for several users, with a fake docker and podman (CI runs it) |
 | `build.sh` | Builds the image from a release's archive (`./build.sh v0.1.5`), or from this checkout (`./build.sh`) |
 
 ## What is in the image, and what is not
@@ -32,6 +33,8 @@ downloads that release's launcher and its `.sig`, checks the signature against
 the key written into itself (`release_signers=`), checks that the new launcher
 pins that release, and pulls its image. Only then does it replace itself, by a
 rename, run the new launcher with the same arguments, and remove the old image.
+Under docker, when another user has a MyWhoosh volume, the image just replaced
+stays, because their launcher may still pin it, and only older releases go.
 CI publishes the image a few minutes after the release. Until then the pull
 fails and the current release launches as it is, which also happens with no
 network, a bad signature, or a launcher in a directory you can't write to (that
@@ -63,8 +66,19 @@ points mono at the shim, as the installers do.
 
 ## The volume
 
-One per edition, `mywhoosh-standard` and `mywhoosh-hd`, mounted on `/data`,
-laid out like a Lutris install so the scripts run unchanged:
+One per user and edition, mounted on `/data`. Rootless podman's storage is the
+user's own, so there they are `mywhoosh-standard` and `mywhoosh-hd`. docker has
+one set of names for the whole PC, so there the volume and the container are
+`mywhoosh-<edition>-<uid>`.
+
+Launchers up to v0.3.1 used the names without the uid under docker too, and
+docker cannot rename a volume. So when `mywhoosh-<edition>-<uid>` does not exist
+and `mywhoosh-<edition>` does, the launcher reads who owns `/data/prefix` in it,
+from a short-lived container with the volume read-only. Its owner keeps using
+it, and anyone else gets a new one. If that check fails, the launcher stops. The
+entrypoint also refuses a prefix of another uid.
+
+The volume is laid out like a Lutris install so the scripts run unchanged:
 
 ```
 /data/edition                    which edition this volume holds
@@ -85,7 +99,8 @@ vkd3d-proton into the prefix when they differ, so a new image reaches an old
 volume. No game file is ever written: the updater replaces the game directory
 whole.
 
-To start over: `podman volume rm mywhoosh-standard` (or `docker volume rm`).
+To start over: `podman volume rm mywhoosh-standard`, or
+`docker volume rm mywhoosh-standard-<uid>`.
 
 ## First launch, updates, interruptions
 

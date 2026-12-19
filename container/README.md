@@ -10,7 +10,7 @@ container image.
   and the Microsoft Store updater.
 - **Outside the image (in a volume):** the Wine prefix and the game itself.
   Each edition gets its own persistent volume (`mywhoosh-standard` or
-  `mywhoosh-hd`). The first launch downloads the game from the Microsoft Store
+  `mywhoosh-hd`, followed by your user id under Docker). The first launch downloads the game from the Microsoft Store
   into the volume, and each launch checks for game updates automatically.
 - **On the host:** the `mywhoosh` launcher (installed in `~/.local/bin`), which
   picks Podman or Docker and forwards your display, audio, GPU, Bluetooth
@@ -32,8 +32,27 @@ mywhoosh --dry-run
 To reset an edition and start fresh, remove its volume:
 
 ```bash
-podman volume rm mywhoosh-standard   # or docker volume rm (use mywhoosh-hd for HD)
+podman volume rm mywhoosh-standard             # use mywhoosh-hd for HD
+docker volume rm "mywhoosh-standard-$(id -u)"  # the same, under Docker
 ```
+
+Under Docker, a volume created by v0.3.1 or older has no user id in its name, and
+its owner keeps using it. `mywhoosh --dry-run` shows the name of yours.
+
+## Several users on one PC
+
+Each Linux user gets their own MyWhoosh login, settings and copy of the game.
+Every user runs the install command once from their own account, then `mywhoosh`.
+
+- **Docker:** all users share one copy of the image. Each must be allowed to use
+  Docker: `sudo usermod -aG docker <user>`, then log out and back in. That group
+  is as good as root, so its members can read each other's volumes: this keeps
+  logins apart, but does not protect them from each other.
+- **Podman:** images and volumes are private to each user, so each downloads the
+  image too.
+
+Two users can have the game open at once, but they share the Bluetooth adapter
+and any ANT+ stick, so only one should be riding.
 
 ## Tweaking the install and launch
 

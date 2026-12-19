@@ -8,8 +8,9 @@
 #   mywhoosh --dry-run    print the command instead of running it
 #
 # The image is only the runtime.  The prefix and the game live in a volume per
-# edition (mywhoosh-standard, mywhoosh-hd); the first launch downloads the game
-# into it, and every launch brings it up to the Microsoft Store's version.
+# edition (mywhoosh-standard, mywhoosh-hd; under docker, which all the users of
+# a PC share, with your uid after it); the first launch downloads the game into
+# it, and every launch brings it up to the Microsoft Store's version.
 #
 # Passed into the container when set:
 #   MYWHOOSH_AUTO_UPDATE=0      skip the game update at launch
@@ -69,6 +70,78 @@ if [ -z "$tool" ]; then
 fi
 case "$tool" in podman|docker) ;; *) die "MYWHOOSH_CONTAINER_TOOL must be podman or docker" ;; esac
 have "$tool" || die "$tool is not installed"
+# docker is a daemon that a user may not be allowed to reach.
+if [ "$tool" = docker ] && [ "$dry" = 0 ] && ! err=$(docker version 2>&1 >/dev/null); then
+    case "$err" in
+    *"permission denied"*)
+        die "$(id -un) may not use docker.  Add them to the docker group, then log out and back in:
+            sudo usermod -aG docker $(id -un)      (that group is as good as root on this PC)" ;;
+    *)  die "docker does not answer: $err" ;;
+    esac
+fi
+
+uid=$(id -u)
+gid=$(id -g)
+runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$uid}"
+
+# SELinux (Fedora): a socket under /run cannot be relabelled with :z, so the
+# bus and the display sockets would be denied to container_t.  Untested here --
+# see README.md.
+selinux=()
+[ "$(cat /sys/fs/selinux/enforce 2>/dev/null)" = 1 ] && selinux=(--security-opt label=disable)
+
+# ----------------------------------------------------- whose volume is whose
+# A volume holds a user's MyWhoosh login, so every user has their own.  Rootless
+# podman keeps each user's volumes apart already.  docker has one set of names
+# for the whole PC, so there the volume and the container carry the uid (not the
+# user name, which may hold characters docker refuses).
+#
+# Launchers up to v0.3.1 did not add it.  Such a volume stays in use by the user
+# whose prefix it holds, as it is: docker cannot rename one.
+volume_exists() { "$tool" volume inspect "$1" >/dev/null 2>&1; }
+
+# The uid owning the prefix in a volume, or "none".  Asked from a container: the
+# volume's directory on the host is root's.
+volume_owner() {   # volume [docker run options]
+    local v="$1"; shift
+    docker run --rm "$@" --network none --user "$uid:$gid" "${selinux[@]}" \
+        -v "$v:/data:ro" --entrypoint sh "$IMAGE" \
+        -c 'if [ -e /data/prefix ]; then stat -c %u /data/prefix; else echo none; fi'
+}
+
+# Sets $volume.
+pick_volume() {
+    local old="mywhoosh-$edition" owner pull=()
+    volume="$old"
+    [ "$tool" = docker ] || return 0
+    volume="$old-$uid"
+    if volume_exists "$volume" || ! volume_exists "$old"; then return 0; fi
+    [ "$dry" = 1 ] && pull=(--pull never)
+    if ! owner=$(volume_owner "$old" "${pull[@]}"); then
+        # Not a guess: the wrong one is a second download, or someone's login.
+        [ "$dry" = 1 ] || die "could not tell whose volume $old is (see above)"
+        warn "could not tell whose volume $old is; a launch would check again"
+    elif [ "$owner" = "$uid" ]; then
+        volume="$old"
+    fi
+}
+
+# Does another user of this docker have a MyWhoosh volume?  Yes when in doubt.
+others_play() {
+    local v owner volumes
+    volumes=$(docker volume ls -q) || return 0
+    for v in $volumes; do
+        case "$v" in
+        mywhoosh-standard|mywhoosh-hd)
+            owner=$(volume_owner "$v") || return 0
+            case "$owner" in "$uid"|none) ;; *) return 0 ;; esac ;;
+        "mywhoosh-standard-$uid"|"mywhoosh-hd-$uid") ;;
+        mywhoosh-standard-*[!0-9]*|mywhoosh-hd-*[!0-9]*) ;;   # not a launcher's
+        mywhoosh-standard-[0-9]*|mywhoosh-hd-[0-9]*) return 0 ;;
+        esac
+    done
+    return 1
+}
 
 # --------------------------------------------------------------- self-update
 # A launcher is one release: it pins its image by tag.  So moving to a newer
@@ -135,19 +208,27 @@ self_update() {
 # self_update: install.sh pins its release, and a pull must not replace it.
 [ "$mode" = pull ] && exec "$tool" pull "$IMAGE"
 self_update "$@"
-# Run by the launcher this one replaced: its image is of no further use.
+# Run by the launcher this one replaced: its image is of no further use -- to
+# this user.  docker's images are everyone's, and another user's launcher may
+# not have moved on yet: then that image stays, and only older ones go.
 if [ -n "${MYWHOOSH_LAUNCHER_UPDATED:-}" ] && [ "$MYWHOOSH_LAUNCHER_UPDATED" != "$shim_release" ]; then
     say "updated to $shim_release"
-    "$tool" image rm "$IMAGE_REPO:$MYWHOOSH_LAUNCHER_UPDATED" >/dev/null 2>&1
+    if [ "$tool" = docker ] && others_play; then
+        for t in $(docker image ls --format '{{.Tag}}' "$IMAGE_REPO"); do
+            case "$t" in v[0-9]*) ;; *) continue ;; esac
+            newer "$MYWHOOSH_LAUNCHER_UPDATED" "$t" && docker image rm "$IMAGE_REPO:$t" >/dev/null 2>&1
+        done
+    else
+        "$tool" image rm "$IMAGE_REPO:$MYWHOOSH_LAUNCHER_UPDATED" >/dev/null 2>&1
+    fi
 fi
 unset MYWHOOSH_LAUNCHER_UPDATED
 
-uid=$(id -u)
-gid=$(id -g)
-runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$uid}"
-volume="mywhoosh-$edition"
+pick_volume
+name="mywhoosh-$edition"
+[ "$tool" = docker ] && name="$name-$uid"
 
-args=(run --rm --name "mywhoosh-$edition"
+args=(run --rm --name "$name"
       -v "$volume:/data"
       -e "MYWHOOSH_EDITION=$edition"
       # Where the sockets below are mounted.  Not the host's /run/user/<uid>:
@@ -177,12 +258,7 @@ else
     fi
 fi
 
-# SELinux (Fedora): a socket under /run cannot be relabelled with :z, so the
-# bus and the display sockets would be denied to container_t.  Untested here --
-# see README.md.
-if [ "$(cat /sys/fs/selinux/enforce 2>/dev/null)" = 1 ]; then
-    args+=(--security-opt label=disable)
-fi
+args+=("${selinux[@]}")
 
 # ------------------------------------------------------------------ Bluetooth
 # The system bus, for BlueZ.  The directory rather than the socket file: a
@@ -222,7 +298,7 @@ done
 
 # -------------------------------------------------------------------- display
 x11_ok() {
-    local n="${DISPLAY#*:}"; n="${n%%.*}"
+    local n="${DISPLAY:-}"; n="${n#*:}"; n="${n%%.*}"
     [ -n "${DISPLAY:-}" ] && [ -S "/tmp/.X11-unix/X$n" ]
 }
 wl_ok() { [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$runtime_dir/$WAYLAND_DISPLAY" ]; }
@@ -302,8 +378,15 @@ if [ "$dry" = 1 ]; then
     exit 0
 fi
 
+# Two users at once (one switched away) have a container each, but the PC has one
+# Bluetooth adapter, and a trainer usually takes one connection.
+if [ "$tool" = docker ] && docker ps --format '{{.Names}}' 2>/dev/null |
+        grep -E '^mywhoosh-(standard|hd)-[0-9]+$' | grep -qv -- "-$uid\$"; then
+    warn "another user is running MyWhoosh: you share the Bluetooth adapter and any ANT+ stick, so sensors may go to either"
+fi
+
 # Created here rather than by `run`, so it is there to inspect even when the
 # first run fails early.
-"$tool" volume inspect "$volume" >/dev/null 2>&1 || "$tool" volume create "$volume" >/dev/null ||
+volume_exists "$volume" || "$tool" volume create "$volume" >/dev/null ||
     die "could not create the volume $volume"
 exec "$tool" "${args[@]}"
