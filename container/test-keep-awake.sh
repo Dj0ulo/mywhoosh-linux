@@ -27,7 +27,7 @@ launch() {
     while [ $# -gt 0 ] && [ "$1" != -- ]; do vars+=("$1"); shift; done
     [ "${1-}" = -- ] && shift
     : > "$tmp/calls"
-    env -u DISPLAY -u MYWHOOSH_IMAGE -u MYWHOOSH_CONTAINER_ARGS -u MYWHOOSH_KEEP_AWAKE \
+    env -u MYWHOOSH_IMAGE -u MYWHOOSH_CONTAINER_ARGS -u MYWHOOSH_KEEP_AWAKE DISPLAY="" \
         PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" XDG_RUNTIME_DIR="$tmp/run" \
         WAYLAND_DISPLAY=wayland-0 MYWHOOSH_NVIDIA=0 MYWHOOSH_SELF_UPDATE=0 \
         MYWHOOSH_CONTAINER_TOOL=docker "${vars[@]}" \
