@@ -98,12 +98,42 @@ trust store has, so the downloader talks to it unverified. The package is
 installed only if its SHA-256 matches the catalog's.
 
 The updater has no network code of its own. The catalog check, the SOAP
-lookup, the resumable download and the extraction all go through
-[ms-store-download](https://github.com/Dj0ulo/ms-store-download)'s library API
-(`get_catalog_packages`, `get_download_links`, `download_package`,
-`extract_package`). What remains here is MyWhoosh-specific: editions, the exe
-rename, the staging and swap, and the UI. The downloader ships in the archive
-beside the updater, pinned by commit and hash in `../dist.sh`.
+lookup, the download and the extraction all go through
+[ms-store-download](https://github.com/Dj0ulo/ms-store-download)'s library API (`get_catalog_packages`, `get_download_links`, `download_package`,
+`extract_package`). The downloader ships in the archive beside the updater,
+pinned by commit and hash in `../dist.sh`. What remains here is
+MyWhoosh-specific: editions, the exe rename, the staging and swap, and the UI.
+
+**Only what changed is downloaded.** The updater passes the installed game to
+`download_package(installed=...)`, which works the way the Store updates a
+package: every block of the new package whose hash the installed game's
+`AppxBlockMap.xml` also lists is made locally, and only the rest is fetched.
+The result is the package itself, byte for byte, checked against the same
+catalog SHA-256 and unpacked the same way. Any failure falls back to the full
+download. ms-store-download's README explains how. `--no-delta` skips it.
+
+Block hashes alone save little here, because MyWhoosh does not align
+`pakchunk0-Windows.pak` to the blocks: a rebuild shifts everything after the
+first change. A **chunk index** of the new package finds that moved data.
+
+| Update | Full package | Block map only | With the chunk index |
+|---|---|---|---|
+| 6.3.2 → 6.4.1 | 1356 MB | 757 MB | 140 MB + 1.2 MB index |
+| HD 6.2.3 → 6.4.0 | 4520 MB | 3566 MB | 358 MB + 3.4 MB index |
+
+What remains is mostly the rebuilt `.exe` and `CrashReportClient.pdb`.
+
+The index has to be made by someone who has the new package (ms-store-download's
+`write_index`, or `--make-index`). `../.github/workflows/store-index.yml` does
+that every 20 minutes for each edition's current Store package, and uploads the
+result to this repository's `store-index` release. That release is a
+prerelease and never "latest", so the self-updates never see it. The updater
+fetches `releases/download/store-index/<package file name>.idx` when it has an
+update to download. `--delta-index SRC` (or `MYWHOOSH_DELTA_INDEX`) replaces
+that with another directory or URL prefix, and an empty value turns the index
+off. An index that is missing, because it is not up yet or the workflow is
+disabled, or that is malformed or for another package, is logged and skipped.
+The index holds only hashes and lengths, nothing of the game.
 
 **Never half a game.** The package is downloaded and unpacked in
 `drive_c/.MyWhoosh.update/` (`.MyWhooshHD.update/`), on the same filesystem as
@@ -131,7 +161,8 @@ also skipped while that game's binary is running.
 For a container or a script, `mywhoosh-update.py DIR` works on its own — `DIR`
 being the prefix, its `drive_c` or the game directory. `--check` only reports
 (exit 10 when an update is available), `--no-gui` drops the window and the
-notifications, and `--source catalog|soap` forces one source. `--install ID
+notifications, `--no-delta` downloads the whole package, `--delta-index`
+points at a chunk index, and `--source catalog|soap` forces one source. `--install ID
 GAMEDIR` installs into an empty or missing game directory (and updates one that
 is already there), and `--download-dir` keeps the package outside the stage,
 where the swap leaves it — `debug.sh` keeps its MSIX cache that way.
@@ -178,6 +209,7 @@ Two environment variables, settable in Lutris under *Configure → System option
 | `MYWHOOSH_BLE_PORT` | `27019` | The loopback port the two halves meet on |
 | `MYWHOOSH_SHIM_LOG` | `$GAMEDIR/bleshim/session.log` | Where every layer logs |
 | `MYWHOOSH_AUTO_UPDATE` | `1` | `0` skips the game update at launch |
+| `MYWHOOSH_DELTA_INDEX` | the `store-index` release | Where game updates fetch the chunk index that makes them far smaller: a directory or URL prefix, empty for none (see [Updating the game](#updating-the-game)) |
 | `MYWHOOSH_SELF_UPDATE` | `1` | `0` keeps `bleshim/` at the release it has |
 
 The log is the diagnostic tool: the helper, the shim inside the prefix and the

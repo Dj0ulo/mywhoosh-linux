@@ -15,8 +15,8 @@
 # Microsoft Store downloader the installer uses, so a copy ships beside it --
 # pinned, because it runs on every machine with an update to fetch.  Bump both
 # lines together, after reading the new commit.
-DOWNLOADER_COMMIT=4dbdee1ed08e3c24ff34a41fa92f3407188a24ad
-DOWNLOADER_SHA256=01a524cdc2bd48863da4f86eb9eebb2b9f0f061eef32ef9f983d2ac92b63a7b9
+DOWNLOADER_COMMIT=d777aee076561589edfddfd2eaf77429c3a4874c
+DOWNLOADER_SHA256=ad70f13081c0be91c1d0c52b3d125f4074b2fb7f123d04154f74e754dd122149
 #
 # Releases are signed, because installs update themselves to the latest one at
 # launch (lutris/mywhoosh-ble.sh, container/mywhoosh) and check it against the
