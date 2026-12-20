@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Bring an installed MyWhoosh up to the Microsoft Store's version.
 
-    mywhoosh-update.py [--check] [--no-gui] [--source auto|catalog|soap] DIR
+    mywhoosh-update.py [--check] [--no-gui] [--no-delta] [--delta-index SRC]
+                       [--source auto|catalog|soap] DIR
     mywhoosh-update.py --install PRODUCT_ID [--download-dir D] [--no-gui] GAMEDIR
 
 DIR is the game directory (drive_c/MyWhoosh or drive_c/MyWhooshHD), or a
@@ -36,6 +37,23 @@ Why the catalog's digest matters: the download URL is plain http, and the
 SOAP endpoint (fe3.delivery.mp.microsoft.com) chains to a Microsoft root no
 Linux trust store has, so the downloader talks to it unverified.  The package
 is installed only if its SHA-256 matches -- the catalog's when it answered.
+
+Downloading only what changed
+-----------------------------
+An update is fetched the way the Store fetches one: ms_store_download's
+download_package(installed=GAME) reads the new package's block map with Range
+requests and makes every block the installed game already has, so only the
+rest is downloaded.  What it writes is the package itself, byte for byte,
+checked against the same SHA-256 and unpacked the same way as a full download
+-- which it falls back to on any failure, resuming from what it wrote.
+
+Block hashes miss data that moved, which is most of MyWhoosh's pak.  Given
+the new package's chunk index, it finds that too: <package file name>.idx,
+from this repository's store-index release, which a scheduled workflow fills
+(.github/store-index.py) -- or from the directory or URL prefix that
+--delta-index or MYWHOOSH_DELTA_INDEX names, empty for none.
+Measured on 6.3.2 -> 6.4.1: 757 of 1356 MB fetched without the index, 140 MB
+and a 1.2 MB index with it.  An index that cannot be had, or is for another package, is skipped.
 
 Swapping, not overwriting
 -------------------------
@@ -80,6 +98,8 @@ EXE_FROM = "MyWhoosh/Binaries/Win64/MyWhoosh.exe"
 EXE_TO = "MyWhoosh/Binaries/Win64/MyWhoosh-Win64-Shipping.exe"
 DOWNLOADER = pathlib.Path(__file__).resolve().parent / "ms_store_download.py"
 
+# Where .github/workflows/store-index.yml publishes chunk indexes.
+DELTA_INDEX = "https://github.com/Dj0ulo/mywhoosh-linux/releases/download/store-index"
 CHECK_TIMEOUT = 5      # the catalog; it answers in a fraction of that
 NET_TIMEOUT = 30       # anything else, per socket operation
 
@@ -360,8 +380,10 @@ def download_progress(ui, label):
     start, last_log = [], [0]
 
     def progress(done, total):
-        if not start:
-            start[:] = [time.monotonic(), done]
+        # A differential download that falls back starts a new count.
+        if not start or start[2] != total:
+            start[:] = [time.monotonic(), done, total]
+            last_log[0] = 0
         pct = 100 * done / total if total else 0
         mbps = (done - start[1]) / 1e6 / max(time.monotonic() - start[0], 0.001)
         ui.progress(pct * 0.8, "%s: %.0f / %.0f MB (%.0f MB/s)" % (label, done / 1e6, total / 1e6, mbps))
@@ -371,7 +393,8 @@ def download_progress(ui, label):
     return progress
 
 
-def update(game, ui, source, check_only, install=None, download_dir=None):
+def update(game, ui, source, check_only, install=None, download_dir=None, delta=True,
+           index_source=None):
     """Bring GAME up to the Store's version -- or, with install=<product id>
     and no game there yet, put the Store's version there in the first place."""
     if install and not (game / "AppxManifest.xml").is_file():
@@ -460,8 +483,11 @@ def update(game, ui, source, check_only, install=None, download_dir=None):
         if part.exists():
             log("resuming the download at %.0f MB", part.stat().st_size / 1e6)
         t = time.monotonic()
+        differential = delta and have is not None
         msd.download_package({"FileName": package.name, "Url": url, "Digest": want["sha256"]},
-                             keep, download_progress(ui, "Downloading %s %s" % (title, target)))
+                             keep, download_progress(ui, "Downloading %s %s" % (title, target)),
+                             installed=game if differential else None, renames={EXE_FROM: EXE_TO},
+                             index_source=index_source or None, log=log)
         log("downloaded and verified in %.0f s", time.monotonic() - t)
 
     new = stage / "new"
@@ -513,6 +539,12 @@ def main():
                     help="where to ask for the version (default: the catalog, then Windows Update)")
     ap.add_argument("--install", metavar="PRODUCT_ID",
                     help="install this Store product into DIR, the game directory, when it has no game yet")
+    ap.add_argument("--no-delta", action="store_true",
+                    help="download the whole package, not only the blocks the installed game lacks")
+    ap.add_argument("--delta-index", metavar="SRC", default=os.environ.get("MYWHOOSH_DELTA_INDEX", DELTA_INDEX),
+                    help="a directory or URL prefix holding the new package's chunk index "
+                         "(<package>.idx), which finds data that moved; empty for none "
+                         "(default: $MYWHOOSH_DELTA_INDEX, else this project's store-index release)")
     ap.add_argument("--download-dir", metavar="DIR",
                     help="keep the package here instead of beside the game, and leave it there")
     args = ap.parse_args()
@@ -536,7 +568,8 @@ def main():
                 raise
             if stage.exists():
                 recover(game)
-            return update(game, ui, args.source, args.check, args.install, args.download_dir)
+            return update(game, ui, args.source, args.check, args.install, args.download_dir,
+                          delta=not args.no_delta, index_source=args.delta_index)
     except Cancelled:
         log("%s cancelled; the download resumes at the next %s", what,
             "attempt" if args.install else "launch")

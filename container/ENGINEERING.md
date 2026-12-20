@@ -114,11 +114,11 @@ next launch. `MYWHOOSH_AUTO_UPDATE=0` skips updates, not the first install.
 | AppArmor | — | `--security-opt apparmor=unconfined` |
 | SELinux enforcing | `--security-opt label=disable` | the same |
 | GPU | `--device /dev/dri`, and `--device nvidia.com/gpu=all` for an NVIDIA card (podman 5 or newer) | `--device /dev/dri --group-add <render, video>`, and `--runtime=nvidia --gpus all` for an NVIDIA card |
-| X11 | `/tmp/.X11-unix`, `DISPLAY`, the Xauthority file, `--hostname` | the same |
+| X11 | `/tmp/.X11-unix`, `DISPLAY`, the Xauthority file, `--hostname`, `--ipc=host` (MIT-SHM) | the same |
 | Wayland (no X11, or `MYWHOOSH_WAYLAND=1`) | the socket, `WAYLAND_DISPLAY` | the same |
 | sound | `$XDG_RUNTIME_DIR/pulse` (PulseAudio, or PipeWire's pipewire-pulse) | the same |
 | ANT+ stick, if plugged in at launch | `--device <tty>:/dev/serial/by-id/<name>` | the same, and `--group-add <dialout>` |
-| passed through | `MYWHOOSH_AUTO_UPDATE`, `MYWHOOSH_BLE_ADAPTER` | the same |
+| passed through | `MYWHOOSH_AUTO_UPDATE`, `MYWHOOSH_BLE_ADAPTER`, `MYWHOOSH_DELTA_INDEX` | the same |
 
 **The user.** The container runs as you. BlueZ authorises by uid; the display
 and sound sockets accept your uid; the volume's files stay yours. Under podman,
