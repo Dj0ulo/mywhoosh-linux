@@ -62,6 +62,14 @@ ANT_DLL="libusb0.dll"
 # $HOST.  Outside a Flatpak both are empty and the commands run as written.
 IN_FLATPAK=0
 [ -f /.flatpak-info ] && IN_FLATPAK=1
+# A Flatpak of our own grants org.bluez and org.freedesktop.Avahi on the system
+# bus, so the helper reaches BlueZ in-sandbox and must not be spawned on the
+# host.  MYWHOOSH_NO_FLATPAK_SPAWN=1, set by that Flatpak's launcher, makes this
+# read as a native install; the default keeps the Flatpak-Lutris detour, for
+# sandboxes that cannot reach BlueZ themselves.
+if [ "$IN_FLATPAK" = 1 ] && [ "${MYWHOOSH_NO_FLATPAK_SPAWN:-0}" = 1 ]; then
+    IN_FLATPAK=0
+fi
 HOST=""
 HOST_BG=""
 if [ "$IN_FLATPAK" = 1 ] && command -v flatpak-spawn >/dev/null 2>&1; then
@@ -77,7 +85,17 @@ fi
 # against those libraries is a segfault or an ImportError, depending on the
 # distribution.  The helper is a Linux program and wants a Linux environment.
 clean_env() {
-    unset LD_PRELOAD LD_LIBRARY_PATH PYTHONPATH PYTHONHOME
+    unset LD_PRELOAD LD_LIBRARY_PATH PYTHONHOME
+    # dbus-python and PyGObject live in the Flatpak's /app, which the runtime's
+    # python3 sees only through PYTHONPATH.  MYWHOOSH_PYTHONPATH (set by the
+    # launcher there) survives the strip; under Lutris it is unset, so the
+    # game's own PYTHONPATH is still removed.
+    if [ -n "${MYWHOOSH_PYTHONPATH:-}" ]; then
+        PYTHONPATH="$MYWHOOSH_PYTHONPATH"
+        export PYTHONPATH
+    else
+        unset PYTHONPATH
+    fi
 }
 
 # Is something already serving the port?  Asked of /proc rather than by
