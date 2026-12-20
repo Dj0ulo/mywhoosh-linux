@@ -54,7 +54,12 @@ export MYWHOOSH_SELF_UPDATE=0
 # The game's ANT_DLL finds the ANT+ bridge (libusb0.dll) on the Windows PATH.
 export WINEPATH="Z:$SHIM${WINEPATH:+;$WINEPATH}"
 
-[ -w "$DATA" ] || die "$DATA is not writable by uid $(id -u) -- the volume was created by another user; remove it and launch again"
+# Each user has a volume of their own (the launcher sees to it).  /data itself
+# is mode 1777, so the prefix is what tells whose it is.
+[ -w "$DATA" ] || die "$DATA is not writable by uid $(id -u)"
+if [ -e "$WINEPREFIX" ] && [ ! -O "$WINEPREFIX" ]; then
+    die "this volume holds the MyWhoosh of uid $(stat -c %u "$WINEPREFIX"), and you are uid $(id -u) -- each user needs a volume of their own"
+fi
 # Made here, not by wineboot: Wine creates a prefix only inside a directory
 # the user owns, and /data is the image's, mode 1777.
 mkdir -p "$HOME" "$WINEPREFIX" || die "cannot write to $DATA"

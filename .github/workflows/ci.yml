@@ -80,6 +80,9 @@ jobs:
           ./regression.sh --stub --slow-radios
           ./regression.sh --thin
 
+      - name: container launcher (fake docker and podman)
+        run: container/test-launcher.sh
+
       # Every severity, down to style.  A finding that is deliberate gets a
       # `# shellcheck disable=` with its reason, next to the line.
       - name: shellcheck

@@ -52,8 +52,8 @@ tool=${cmd[0]}
 
 for i in "${!cmd[@]}"; do
     case "${cmd[$i]}" in
-    mywhoosh-standard:/data) cmd[i]="$volume:/data" ;;
-    mywhoosh-standard)       cmd[i]="$volume" ;;
+    mywhoosh-standard*:/data) cmd[i]="$volume:/data" ;;
+    mywhoosh-standard*)       cmd[i]="$volume" ;;
     *:/dev/serial/by-id/*)
         echo "launcher: ${cmd[i-1]} ${cmd[$i]}"
         [ "$tool" = docker ] && [ "${cmd[i-1]}" = --device ] && cmd[i-1]=-v ;;
