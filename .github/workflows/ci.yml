@@ -80,6 +80,9 @@ jobs:
           ./regression.sh --stub --slow-radios
           ./regression.sh --thin
 
+      - name: keeping the screen on (fake docker)
+        run: container/test-keep-awake.sh
+
       # Every severity, down to style.  A finding that is deliberate gets a
       # `# shellcheck disable=` with its reason, next to the line.
       - name: shellcheck

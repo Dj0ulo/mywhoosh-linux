@@ -20,6 +20,7 @@
 #   MYWHOOSH_CONTAINER_TOOL     podman or docker, instead of detecting
 #   MYWHOOSH_IMAGE              another image, e.g. one built from a checkout
 #   MYWHOOSH_WAYLAND=1          Wine's native Wayland driver instead of XWayland
+#   MYWHOOSH_KEEP_AWAKE=0       let the screen dim and lock during the game
 #   MYWHOOSH_NVIDIA=0           launch even when an NVIDIA card is out of reach
 #   MYWHOOSH_CONTAINER_ARGS     extra arguments for `run`, split on spaces
 #   MYWHOOSH_TEST_BY_ID         test-ant.sh's fake /dev/serial/by-id
@@ -315,4 +316,42 @@ fi
 # first run fails early.
 "$tool" volume inspect "$volume" >/dev/null 2>&1 || "$tool" volume create "$volume" >/dev/null ||
     die "could not create the volume $volume"
+
+# --------------------------------------------------------------- keep awake
+# Riding touches neither mouse nor keyboard, so the desktop would dim, lock and
+# suspend.  It is asked not to from here: the container has no session bus, and
+# giving it one would let it start programs on the host.
+#
+# The desktop drops the request when the process that made it exits, so nothing
+# has to be undone.  That process watches this one, whose pid the exec below
+# hands to podman or docker: however the game ends, the request ends with it.
+#
+# org.freedesktop.ScreenSaver is the call most desktops answer (it is also what
+# Lutris uses).  Without it, or python's gi, logind's idle inhibitor, which
+# some desktops ignore.  Only idling is blocked: locking or suspending by hand
+# still works.
+keep_awake() {
+    local game="$1"
+    if have python3; then
+        python3 -I -c '
+import os, select, sys
+game = os.pidfd_open(int(sys.argv[1]))
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+bus.call_sync("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver",
+              "org.freedesktop.ScreenSaver", "Inhibit",
+              GLib.Variant("(ss)", ("MyWhoosh", "Riding")),
+              None, Gio.DBusCallFlags.NONE, 5000, None)
+select.select([game], [], [])
+' "$game" && return
+    fi
+    have systemd-inhibit &&
+        exec systemd-inhibit --what=idle --who=MyWhoosh --why=Riding tail --pid="$game" -f /dev/null
+}
+if [ "$mode" = game ]; then
+    case "${MYWHOOSH_KEEP_AWAKE:-1}" in
+    0|no|false|off) ;;
+    *) keep_awake $$ < /dev/null > /dev/null 2>&1 & ;;
+    esac
+fi
 exec "$tool" "${args[@]}"
