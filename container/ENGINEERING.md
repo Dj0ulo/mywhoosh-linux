@@ -9,6 +9,7 @@ Technical reference for the container image, entrypoint, and host launcher.
 | `mywhoosh` | The host launcher: picks podman or docker, passes the display, sound, GPU and system bus, and runs the image on the edition's volume |
 | `Dockerfile` | The runtime: WineHQ wine-staging 11.20, wine-mono 11.3.0, DXVK 2.6.2, vkd3d-proton 3.0.1, python3 with `dbus` and `gi`, zenity, and one release archive |
 | `entrypoint.sh` | Inside the container: creates the prefix, installs the game the first time, `mywhoosh-ble.sh start`, the game, `mywhoosh-ble.sh stop` |
+| `test-keep-awake.sh` | Checks when the launcher asks for the screen to stay on, with a fake docker (CI runs it) |
 | `build.sh` | Builds the image from a release's archive (`./build.sh v0.1.5`), or from this checkout (`./build.sh`) |
 
 ## What is in the image, and what is not
@@ -172,6 +173,17 @@ one, and a container holding the old one gets `Connection refused` until it is
 restarted; the directory shows the new socket. Measured with a private bus
 restarted under two running containers, one binding each way. The same holds
 for the pulse directory.
+
+## Keeping the screen on
+
+The launcher, not the container, asks the desktop not to dim, lock or suspend
+while idle: passing the session bus in would let the container start programs on
+the host. A background process holds the request
+(`org.freedesktop.ScreenSaver`, or `systemd-inhibit` without it) and exits when
+the podman or docker client does, which releases it. Lutris has its own,
+*Prevent sleep*, on by default. Checked on Plasma 6 (Wayland) with a stand-in
+for docker: both mechanisms register, and both are released on SIGTERM or
+SIGKILL. GNOME and other desktops are untested.
 
 ## Tested, and not
 

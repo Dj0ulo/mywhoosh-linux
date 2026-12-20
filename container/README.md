@@ -64,6 +64,7 @@ Pass environment variables before `mywhoosh` to override defaults:
 | `MYWHOOSH_BLE_ADAPTER` | Use a specific Bluetooth adapter, e.g. `hci1` (default: `auto`) |
 | `MYWHOOSH_DELTA_INDEX` | Where game updates fetch the chunk index that makes them far smaller (default: this project's `store-index` release; empty for none; see [`lutris/README.md`](../lutris/README.md#updating-the-game)). A host directory is not visible inside the container |
 | `MYWHOOSH_WAYLAND=1` | Use Wine's native Wayland driver instead of X11/XWayland |
+| `MYWHOOSH_KEEP_AWAKE=0` | Let the screen dim and lock, and the PC suspend, while the game runs (by default they are held off until it exits) |
 | `MYWHOOSH_NVIDIA=0` | Launch even if an NVIDIA GPU is not reachable by the container runtime |
 | `MYWHOOSH_IMAGE` | Use a different container image (for example, a local build) |
 | `MYWHOOSH_CONTAINER_ARGS` | Extra arguments passed to `podman run` / `docker run` |
