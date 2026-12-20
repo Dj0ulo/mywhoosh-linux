@@ -180,7 +180,8 @@ class Bluez:
     thread-safe, so the main loop and the worker each carry their own.  This
     class holds no state that matters -- whatever two threads must agree on,
     the scan toggle chief among it, lives in the Server that owns both
-    instances.  `nus_hidden` only remembers which devices have been logged.
+    instances.  `nus_hidden` and `empty_skipped` only remember what has
+    been logged.
     """
 
     def __init__(self, bus, adapter):
@@ -188,6 +189,7 @@ class Bluez:
         self.adapter_path = "/org/bluez/%s" % adapter
         self.om = dbus.Interface(self.proxy("/"), OM_IFACE)
         self.nus_hidden = set()
+        self.empty_skipped = set()
 
     def proxy(self, path):
         """A BlueZ object, addressed to whoever owns org.bluez at call time.
@@ -579,6 +581,18 @@ class Bluez:
         return bytes(bytearray(value))
 
     def write(self, addr, char_uuid, value, with_response):
+        # The game writes nothing when it has nothing to say: its grade for
+        # an FTMS trainer whose feature bits it misreads as lacking simulation
+        # mode is an empty array, sent anyway.  No control point has a
+        # zero-length operation, and at least one smart bike never answers
+        # one and drops off the air until the link times out (issue #8).  So
+        # it never leaves the machine; the game is told it went through.
+        if not value:
+            key = (addr, char_uuid.lower())
+            if key not in self.empty_skipped:
+                self.empty_skipped.add(key)
+                log("not sending a zero-length write to %s on %s", char_uuid, addr)
+            return
         options = dbus.Dictionary({"type": "request" if with_response else "command"},
                                   signature="sv")
         try:

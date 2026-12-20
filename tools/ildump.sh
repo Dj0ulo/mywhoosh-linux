@@ -18,5 +18,8 @@ WINE="${WINE:-$(find -L "$HOME/.local/share/lutris/runners/wine" -mindepth 3 -ma
 
 [ -f ILDump.exe ] || mcs -warnaserror -out:ILDump.exe ILDump.cs
 cp -f "$GAME_LIBS/WindowsConnectivity.dll" .
+# With our Windows assembly beside it, the methods that touch WinRT types (the
+# async state machines in BluetoothSensor) resolve instead of failing to load.
+cp -f ../bleshim/build/Windows.dll ../bleshim/build/System.Runtime.WindowsRuntime.dll . 2>/dev/null || true
 
 WINEDEBUG=-all "$WINE" ILDump.exe WindowsConnectivity.dll "$@" 2>/dev/null
